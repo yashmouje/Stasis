@@ -6,6 +6,9 @@ import UserNotifications
 import os.log
 import smc_types
 
+/// Force discharge turns itself off here so it can't run the battery flat while plugged in.
+private let forceDischargeFloorPercentage = 10
+
 private enum ChargeCommand {
     case charging
     case adapter
@@ -28,6 +31,7 @@ class ChargeManager {
 
     private(set) var chargeLimitOverrideActive = false
     private(set) var forceDischargeActive = false
+    private var heatProtectionIssue: String?
     private var commandErrors: [ChargeCommand: String] = [:]
     private var appliedNativeChargeLimit: Int?
     private var nativeChargeLimitWritesInFlight = 0
@@ -50,7 +54,7 @@ class ChargeManager {
         case .requiresApproval:
             return String(localized: "Approve Stasis in System Settings \u{2192} Login Items.")
         case .installed:
-            return commandErrors.values.sorted().first
+            return commandErrors.values.sorted().first ?? heatProtectionIssue
         }
     }
 
@@ -197,6 +201,11 @@ class ChargeManager {
             return
         }
 
+        if forceDischargeActive && controlState.batteryPercentage <= forceDischargeFloorPercentage {
+            logger.info("Battery reached \(forceDischargeFloorPercentage)%, stopping force discharge")
+            forceDischargeActive = false
+        }
+
         if lastManageChargingEnabled != true {
             lastManageChargingEnabled = true
             clearCachedState()
@@ -210,9 +219,12 @@ class ChargeManager {
         let capabilities = batteryService.deviceCapabilities
 
         if capabilities.usesNativeChargeLimit {
+            heatProtectionIssue = nil
+            // macOS enforces its limit against the displayed percentage. The hardware percentage
+            // can sit a point below while macOS holds, which would read as "still charging".
             evaluateNativeChargeLimit(
                 chargeLimit: chargeLimit,
-                batteryPercentage: batteryPercentage,
+                batteryPercentage: controlState.batteryPercentage,
                 capabilities: capabilities
             )
             return
@@ -271,8 +283,16 @@ class ChargeManager {
             chargingStateReason = "Battery is below the charge limit of \(chargeLimit)%"
         }
 
-        if Defaults[.enableHeatProtectionMode]
-            && controlState.batteryTemperature > Double(Defaults[.heatProtectionLimit])
+        let heatProtectionEnabled = Defaults[.enableHeatProtectionMode] && capabilities.chargingControl
+        // Without a reading the threshold check can never trip, so say so instead of silently
+        // charging unprotected.
+        heatProtectionIssue =
+            heatProtectionEnabled && controlState.batteryTemperature == nil
+            ? String(localized: "Heat protection is inactive: battery temperature is unavailable.")
+            : nil
+
+        if heatProtectionEnabled, let batteryTemperature = controlState.batteryTemperature,
+            batteryTemperature > Double(Defaults[.heatProtectionLimit])
         {
             desiredCharging = false
             chargingStateReason =
@@ -345,6 +365,7 @@ class ChargeManager {
 
     private func resetToDefaults() {
         commandErrors.removeAll()
+        heatProtectionIssue = nil
         hasReachedChargeLimit = false
         lastManageChargingEnabled = false
         updateSleepAssertion(shouldPreventSleep: false)

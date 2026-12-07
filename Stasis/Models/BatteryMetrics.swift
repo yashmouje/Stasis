@@ -28,5 +28,6 @@ struct BatteryControlState: Equatable {
     var batteryPercentage: Int = 0
     var hardwareBatteryPercentage: Int = 0
     var adapterConnected: Bool = false
-    var batteryTemperature: Double = 0
+    /// Nil when neither IOKit nor the SMC has reported a temperature.
+    var batteryTemperature: Double?
 }

@@ -263,7 +263,8 @@ class BatteryService {
             batteryPercentage: metrics.batteryPercentage,
             hardwareBatteryPercentage: metrics.hardwareBatteryPercentage,
             adapterConnected: adapter.adapterConnected,
-            batteryTemperature: metrics.batteryTemperature
+            // 0 is the "not reported" placeholder used throughout BatteryMetrics.
+            batteryTemperature: metrics.batteryTemperature == 0 ? nil : metrics.batteryTemperature
         )
         if newState != controlState {
             controlState = newState
