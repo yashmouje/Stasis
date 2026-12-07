@@ -4,7 +4,7 @@ import smc_power
 import smc_types
 
 private enum Constants {
-    static let subsystem = "com.srimanachanta.stasis.charging-helper"
+    static let subsystem = "com.yashmouje.stasis.charging-helper"
 }
 
 final class ChargingHelper: NSObject, ChargingHelperProtocol {

@@ -72,7 +72,7 @@ class ChargeManager {
     private var sleepAssertionID: IOPMAssertionID = IOPMAssertionID(kIOPMNullAssertionID)
 
     private let logger = Logger(
-        subsystem: "com.srimanachanta.stasis",
+        subsystem: "com.yashmouje.stasis",
         category: "ChargeManager"
     )
 

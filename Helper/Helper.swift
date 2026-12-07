@@ -4,7 +4,7 @@ import smc_power
 import smc_types
 
 private enum Constants {
-    static let helperSubsystem = "com.srimanachanta.stasis.helper"
+    static let helperSubsystem = "com.yashmouje.stasis.helper"
 }
 
 final class Helper: NSObject, HelperProtocol {

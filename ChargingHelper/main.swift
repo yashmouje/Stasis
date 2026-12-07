@@ -5,11 +5,11 @@ import os.log
 import smc_power
 
 let logger = Logger(
-    subsystem: "com.srimanachanta.stasis.charging-helper",
+    subsystem: "com.yashmouje.stasis.charging-helper",
     category: "ServiceDelegate"
 )
 
-private let allowedClientIdentifier = "com.srimanachanta.stasis"
+private let allowedClientIdentifier = "com.yashmouje.stasis"
 
 /// Reads the team ID this daemon was signed with, so the client requirement follows whoever built
 /// and signed the app instead of a hardcoded team.
@@ -102,7 +102,7 @@ final class ServiceDelegate: NSObject, NSXPCListenerDelegate {
 let helper = ChargingHelper(battery: battery, adapter: adapter)
 let delegate = ServiceDelegate(helper: helper)
 let listener = NSXPCListener(
-    machServiceName: "com.srimanachanta.stasis.charging-helper"
+    machServiceName: "com.yashmouje.stasis.charging-helper"
 )
 listener.delegate = delegate
 listener.resume()

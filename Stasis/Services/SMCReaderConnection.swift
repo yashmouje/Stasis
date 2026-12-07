@@ -6,7 +6,7 @@ class SMCReaderConnection {
     private var connection: NSXPCConnection?
     private let serviceName: String
     private let logger = Logger(
-        subsystem: "com.srimanachanta.stasis",
+        subsystem: "com.yashmouje.stasis",
         category: "SMCReaderConnection"
     )
 

@@ -32,7 +32,7 @@ class BatteryService {
     )
 
     private let xpcManager = SMCReaderConnection(
-        serviceName: "com.srimanachanta.stasis.helper"
+        serviceName: "com.yashmouje.stasis.helper"
     )
     private let ioKitService = IOKitService()
     private var nativeChargeLimit: NativeChargeLimit?
@@ -43,7 +43,7 @@ class BatteryService {
     private var temperaturePollTask: Task<Void, Never>?
 
     private let logger = Logger(
-        subsystem: "com.srimanachanta.stasis",
+        subsystem: "com.yashmouje.stasis",
         category: "BatteryService"
     )
 

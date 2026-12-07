@@ -60,7 +60,7 @@ actor NativeChargeLimit {
         class_addProtocol(clientClass, SmartChargeClient.self)
         guard let clientType = clientClass as? SmartChargeClient.Type else { return nil }
 
-        let client = clientType.init(clientName: "com.srimanachanta.stasis")
+        let client = clientType.init(clientName: "com.yashmouje.stasis")
         guard client.isMCLSupported(),
             let limits = try? client.availableChargeLimits().map(\.intValue).sorted(),
             !limits.isEmpty
