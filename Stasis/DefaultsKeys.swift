@@ -12,6 +12,12 @@ enum PercentageDisplayLocation: String, Defaults.Serializable, CaseIterable, Ide
     var id: String { rawValue }
 }
 
+nonisolated struct BatteryHealthSample: Codable, Equatable, Sendable, Defaults.Serializable {
+    var date: Date
+    var health: Int
+    var cycleCount: Int
+}
+
 extension Defaults.Keys {
     // General
     static let launchAtLogin = Key<Bool>("launchAtLogin", default: false)
@@ -59,6 +65,10 @@ extension Defaults.Keys {
         "heatProtectionMagSafeLEDState", default: MagSafeLEDState.blinkOrangeSlow)
     static let blinkMagSafeLEDWhenLow = Key<Bool>("blinkMagSafeLEDWhenLow", default: true)
     static let fadeMagSafeLEDAtLimit = Key<Bool>("fadeMagSafeLEDAtLimit", default: true)
+
+    // Battery Health History
+    static let batteryHealthHistory = Key<[BatteryHealthSample]>("batteryHealthHistory", default: [])
+
     // Advanced
     static let useHardwarePercentage = Key<Bool>("useHardwarePercentage", default: false)
 }

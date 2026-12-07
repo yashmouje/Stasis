@@ -1,3 +1,4 @@
+import Defaults
 import Foundation
 import Observation
 import os.log
@@ -276,6 +277,25 @@ class BatteryService {
         }
 
         updateControlState(from: updatedBattery, adapter: updatedAdapter)
+        recordHealthSample(from: updatedBattery)
+    }
+
+    /// Keeps one sample per day, overwriting today's with the latest reading.
+    private func recordHealthSample(from metrics: BatteryMetrics) {
+        // IOKit reports zeros before the battery registry has been read.
+        guard metrics.batteryHealth > 0, metrics.cycleCount > 0 else { return }
+
+        var history = Defaults[.batteryHealthHistory]
+        let sample = BatteryHealthSample(
+            date: Date(), health: metrics.batteryHealth, cycleCount: metrics.cycleCount)
+
+        if let last = history.last, Calendar.current.isDateInToday(last.date) {
+            guard last.health != sample.health || last.cycleCount != sample.cycleCount else { return }
+            history[history.count - 1] = sample
+        } else {
+            history.append(sample)
+        }
+        Defaults[.batteryHealthHistory] = history
     }
 
     private func updateControlState(from metrics: BatteryMetrics, adapter: AdapterMetrics) {
