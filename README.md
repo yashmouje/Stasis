@@ -6,6 +6,8 @@
 
 Requires an Apple Silicon MacBook and **macOS 14.8 or later**.
 
+> **Beta.** So far this fork has only been tested on an M1 Pro MacBook Pro running macOS 27. On macOS 14.8–26, charging is controlled differently and the fork's changes there haven't been run yet. Reports from other Macs are welcome.
+
 <p align="center"><img src="docs/menu.png" width="288" alt="The Stasis menu: battery status, power readings, a power flow diagram, health, and charging controls"></p>
 
 ## Features
