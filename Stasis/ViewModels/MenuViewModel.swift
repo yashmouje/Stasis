@@ -33,6 +33,7 @@ class MenuViewModel {
     var chargeLimitOverrideActive: Bool { chargeManager.chargeLimitOverrideActive }
     var forceDischargeActive: Bool { chargeManager.forceDischargeActive }
     var forceDischargeAvailable: Bool { chargeManager.forceDischargeAvailable }
+    var chargeStatusNote: String? { chargeManager.chargeStatusNote }
     var chargeManagementIssue: String? { chargeManager.chargeManagementIssue }
     var manageChargingEnabled: Bool { Defaults[.manageCharging] }
     var adapterConnected: Bool = false

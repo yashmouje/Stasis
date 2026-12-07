@@ -50,6 +50,19 @@ struct ChargeManagementIssue: View {
     }
 }
 
+struct ChargeStatusNote: View {
+    let message: String
+
+    var body: some View {
+        Label(message, systemImage: "leaf.fill")
+            .foregroundStyle(.secondary)
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+    }
+}
+
 #Preview("Menu Items") {
     VStack(spacing: 0) {
         BatteryMainInfo(label: "Battery", value: "85%")

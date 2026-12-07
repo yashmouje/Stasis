@@ -16,6 +16,12 @@ struct ChargingSettingsView: View {
     @Default(.heatProtectionMagSafeLEDState) var heatProtectionMagSafeLEDState
     @Default(.blinkMagSafeLEDWhenLow) var blinkMagSafeLEDWhenLow
     @Default(.fadeMagSafeLEDAtLimit) var fadeMagSafeLEDAtLimit
+    @Default(.deskModeEnabled) var deskModeEnabled
+    @Default(.deskModeAfterDays) var deskModeAfterDays
+    @Default(.deskModeLimit) var deskModeLimit
+    @Default(.heatAwareLimitEnabled) var heatAwareLimitEnabled
+    @Default(.heatAwareThreshold) var heatAwareThreshold
+    @Default(.heatAwareLimit) var heatAwareLimit
     @State private var helperManager = ChargingHelperManager.shared
     @State private var installError: String?
 
@@ -61,6 +67,39 @@ struct ChargingSettingsView: View {
 
     private var magSafeLEDAvailable: Bool {
         capabilities.magsafeLEDControl && (!usesNativeChargeLimit || helperInstalled)
+    }
+
+    /// Limits below the lowest macOS Charge Limit are held by cutting the adapter, which needs the helper.
+    private func belowNativeLimitNote(for limit: Int) -> LocalizedStringKey? {
+        guard usesNativeChargeLimit, let minimum = capabilities.nativeChargeLimits.first,
+            limit < minimum
+        else { return nil }
+        if !hasAdapterControl {
+            return "macOS can't hold below \(minimum)% on this Mac, so this stops at \(minimum)%."
+        }
+        if !helperInstalled {
+            return "Holding below \(minimum)% requires advanced controls; until then this stops at \(minimum)%."
+        }
+        return "Below \(minimum)%, Stasis runs from the battery at the target and tops up from \(limit - 3)%."
+    }
+
+    private func percentageSlider(
+        _ label: LocalizedStringKey, value: Binding<Int>, in range: ClosedRange<Double>, step: Double,
+        unit: String = "%"
+    ) -> some View {
+        LabeledContent {
+            HStack(spacing: 8) {
+                Slider(
+                    value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Int($0) }),
+                    in: range, step: step)
+                Text("\(value.wrappedValue)\(unit)")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .trailing)
+            }
+        } label: {
+            Text(label)
+        }
     }
 
     private var hasAnyControl: Bool {
@@ -316,6 +355,52 @@ struct ChargingSettingsView: View {
                     }
                 }
 
+                Section {
+                    Toggle("Enable desk mode", isOn: $deskModeEnabled)
+                    if deskModeEnabled {
+                        percentageSlider(
+                            "After plugged in for", value: $deskModeAfterDays, in: 1...7, step: 1,
+                            unit: deskModeAfterDays == 1 ? " day" : " days")
+                        percentageSlider("Hold at", value: $deskModeLimit, in: 40...80, step: 5)
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Desk Mode")
+                        Text(
+                            "When your Mac stays plugged in for days, hold a lower charge where the battery ages slowest. Unplugging ends it."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    if deskModeEnabled, let note = belowNativeLimitNote(for: deskModeLimit) {
+                        Text(note)
+                    }
+                }
+
+                Section {
+                    Toggle("Enable heat-aware limit", isOn: $heatAwareLimitEnabled)
+                    if heatAwareLimitEnabled {
+                        percentageSlider(
+                            "When battery reaches", value: $heatAwareThreshold, in: 30...45, step: 1,
+                            unit: "°C")
+                        percentageSlider("Hold at", value: $heatAwareLimit, in: 50...80, step: 5)
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Heat-Aware Limit")
+                        Text(
+                            "Heat at a high charge wears the battery fastest. Lower the limit while the battery is warm, and restore it once it cools 2°C below the threshold."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    if heatAwareLimitEnabled, let note = belowNativeLimitNote(for: heatAwareLimit) {
+                        Text(note)
+                    }
+                }
+
                 if hasMagSafe {
                     Section {
                         Toggle(
@@ -358,6 +443,8 @@ struct ChargingSettingsView: View {
         .animation(.default, value: manageCharging)
         .animation(.default, value: sailingMode)
         .animation(.default, value: enableHeatProtectionMode)
+        .animation(.default, value: deskModeEnabled)
+        .animation(.default, value: heatAwareLimitEnabled)
         .animation(.default, value: manageMagSafeLED)
         .animation(.default, value: helperManager.helperStatus)
         .onAppear {

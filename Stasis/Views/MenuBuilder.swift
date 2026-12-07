@@ -52,6 +52,14 @@ class MenuBuilder {
             ))
         }
 
+        if let note = viewModel.chargeStatusNote {
+            menu.addItem(NSMenuItem.separator())
+            menu.addItem(createMenuItem(
+                view: ChargeStatusNote(message: note)
+                    .frame(width: Self.menuWidth, alignment: .leading)
+            ))
+        }
+
         if viewModel.manageChargingEnabled && viewModel.adapterConnected {
             menu.addItem(NSMenuItem.separator())
             menu.addItem(createMenuItem(view: ChargeLimitOverrideToggleView(viewModel: viewModel)))

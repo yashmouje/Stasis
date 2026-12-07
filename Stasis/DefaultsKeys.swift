@@ -81,6 +81,17 @@ extension Defaults.Keys {
     static let blinkMagSafeLEDWhenLow = Key<Bool>("blinkMagSafeLEDWhenLow", default: true)
     static let fadeMagSafeLEDAtLimit = Key<Bool>("fadeMagSafeLEDAtLimit", default: true)
 
+    // Charging - Desk Mode
+    static let deskModeEnabled = Key<Bool>("deskModeEnabled", default: false)
+    static let deskModeAfterDays = Key<Int>("deskModeAfterDays", default: 2)
+    static let deskModeLimit = Key<Int>("deskModeLimit", default: 60)
+    static let adapterConnectedSince = Key<Date?>("adapterConnectedSince")
+
+    // Charging - Heat-Aware Limit
+    static let heatAwareLimitEnabled = Key<Bool>("heatAwareLimitEnabled", default: false)
+    static let heatAwareThreshold = Key<Int>("heatAwareThreshold", default: 35)
+    static let heatAwareLimit = Key<Int>("heatAwareLimit", default: 70)
+
     // Battery Usage Insights
     static let batteryUsageInsights = Key<BatteryUsageInsights?>("batteryUsageInsights")
 

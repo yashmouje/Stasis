@@ -12,6 +12,10 @@ private let forceDischargeFloorPercentage = 10
 /// cool this far below the limit before reconnecting instead of flapping at the threshold.
 private let heatProtectionHysteresisCelsius = 2.0
 private let lowBatteryLEDThresholdPercentage = 25
+/// Below the lowest macOS Charge Limit the adapter is cut at the target and reconnected this far
+/// below it, so the battery tops up in shallow mid-range cycles instead of toggling every percent.
+private let softwareLimitBandPercentage = 3
+private let heatAwareHysteresisCelsius = 2.0
 /// The LED can't blend colors, but shifting how long each period spends on amber versus green reads
 /// as a fade. Writes go through the root helper at roughly 20 per second, which sets the period.
 private let limitReachedFadeDuration: TimeInterval = 2.5
@@ -43,6 +47,9 @@ class ChargeManager {
     private(set) var forceDischargeActive = false
     private var heatProtectionIssue: String?
     private var heatProtectionHoldingAdapter = false
+    private var limitHoldingAdapter = false
+    private(set) var deskModeActive = false
+    private(set) var heatAwareLimitActive = false
     private var lastLEDTarget: MagSafeLEDState?
     private var limitReachedFadeTask: Task<Void, Never>?
     private var commandErrors: [ChargeCommand: String] = [:]
@@ -73,6 +80,17 @@ class ChargeManager {
         case .installed:
             return commandErrors.values.sorted().first ?? heatProtectionIssue
         }
+    }
+
+    var chargeStatusNote: String? {
+        guard Defaults[.manageCharging] else { return nil }
+        if heatAwareLimitActive {
+            return String(localized: "Battery is warm: holding at \(Defaults[.heatAwareLimit])%")
+        }
+        if deskModeActive {
+            return String(localized: "Desk mode: holding at \(Defaults[.deskModeLimit])%")
+        }
+        return nil
     }
 
     var helperInstalled: Bool {
@@ -145,6 +163,8 @@ class ChargeManager {
                     .useHardwarePercentage,
                     .chargeLimit, .sailingModeLimit, .heatProtectionLimit,
                     .heatProtectionMagSafeLEDState,
+                    .deskModeEnabled, .deskModeAfterDays, .deskModeLimit,
+                    .heatAwareLimitEnabled, .heatAwareThreshold, .heatAwareLimit,
                 ],
                 initial: false
             ) {
@@ -217,6 +237,11 @@ class ChargeManager {
             lastAdapterConnected = controlState.adapterConnected
             clearCachedState()
             stateWasCleared = true
+            if !controlState.adapterConnected {
+                Defaults[.adapterConnectedSince] = nil
+            } else if Defaults[.adapterConnectedSince] == nil {
+                Defaults[.adapterConnectedSince] = Date()
+            }
         }
 
         guard Defaults[.manageCharging], controlState.adapterConnected else {
@@ -250,7 +275,7 @@ class ChargeManager {
             stateWasCleared = true
         }
 
-        let chargeLimit = chargeLimitOverrideActive ? 100 : Defaults[.chargeLimit]
+        let chargeLimit = effectiveChargeLimit(controlState: controlState)
         let batteryPercentage =
             Defaults[.useHardwarePercentage]
             ? controlState.hardwareBatteryPercentage : controlState.batteryPercentage
@@ -367,7 +392,19 @@ class ChargeManager {
             setNativeChargeLimit(nativeLimit)
         }
 
-        let wouldCharge = !forceDischargeActive && batteryPercentage < nativeLimit
+        let canHoldAdapter = helperInstalled && capabilities.adapterControl
+        if canHoldAdapter && chargeLimit < nativeLimit {
+            if batteryPercentage >= chargeLimit {
+                limitHoldingAdapter = true
+            } else if batteryPercentage <= chargeLimit - softwareLimitBandPercentage {
+                limitHoldingAdapter = false
+            }
+        } else {
+            limitHoldingAdapter = false
+        }
+
+        let wouldCharge =
+            !forceDischargeActive && !limitHoldingAdapter && batteryPercentage < nativeLimit
 
         let heatProtectionEnabled = Defaults[.enableHeatProtectionMode] && heatProtectionSupported
         let temperature = batteryService.controlState.batteryTemperature
@@ -387,6 +424,8 @@ class ChargeManager {
         let reason: String
         if heatProtectionHoldingAdapter {
             reason = "Battery temperature exceeds \(Defaults[.heatProtectionLimit])°C"
+        } else if limitHoldingAdapter {
+            reason = "Holding at \(chargeLimit)%"
         } else if charging {
             reason = "Battery is below the charge limit of \(nativeLimit)%"
         } else {
@@ -398,7 +437,9 @@ class ChargeManager {
         // Charge Limit is managed.
         if helperInstalled {
             if capabilities.adapterControl {
-                setAdapter(enabled: !forceDischargeActive && !heatProtectionHoldingAdapter)
+                setAdapter(
+                    enabled: !forceDischargeActive && !heatProtectionHoldingAdapter
+                        && !limitHoldingAdapter)
             }
             if Defaults[.manageMagSafeLED], capabilities.hasMagSafe, capabilities.magsafeLEDControl {
                 let ledState: MagSafeLEDState
@@ -424,6 +465,35 @@ class ChargeManager {
             : nil
     }
 
+    /// The limit to enforce right now: the override raises it to 100, desk mode and
+    /// the heat-aware limit lower it.
+    private func effectiveChargeLimit(controlState: BatteryControlState) -> Int {
+        let userLimit = Defaults[.chargeLimit]
+
+        let connectedSince = Defaults[.adapterConnectedSince]
+        let deskModeDelay = TimeInterval(Defaults[.deskModeAfterDays]) * 24 * 60 * 60
+        deskModeActive =
+            Defaults[.deskModeEnabled] && controlState.adapterConnected
+            && connectedSince.map { Date().timeIntervalSince($0) >= deskModeDelay } ?? false
+
+        if Defaults[.heatAwareLimitEnabled], let temperature = controlState.batteryTemperature {
+            let threshold = Double(Defaults[.heatAwareThreshold])
+            if temperature >= threshold {
+                heatAwareLimitActive = true
+            } else if temperature <= threshold - heatAwareHysteresisCelsius {
+                heatAwareLimitActive = false
+            }
+        } else {
+            heatAwareLimitActive = false
+        }
+
+        if chargeLimitOverrideActive { return 100 }
+        var limit = userLimit
+        if deskModeActive { limit = min(limit, Defaults[.deskModeLimit]) }
+        if heatAwareLimitActive { limit = min(limit, Defaults[.heatAwareLimit]) }
+        return limit
+    }
+
     private func supportedNativeLimit(for chargeLimit: Int, capabilities: DeviceCapabilities) -> Int {
         capabilities.nativeChargeLimits.first { $0 >= chargeLimit }
             ?? capabilities.nativeChargeLimits.last ?? chargeLimit
@@ -433,6 +503,7 @@ class ChargeManager {
         lastNotifiedChargingState = nil
         hasReachedChargeLimit = false
         heatProtectionHoldingAdapter = false
+        limitHoldingAdapter = false
         // Plugging in at the limit is not "reaching" it, so the next green must not fade in.
         lastLEDTarget = nil
         cancelLimitReachedFade()
@@ -442,6 +513,7 @@ class ChargeManager {
         commandErrors.removeAll()
         heatProtectionIssue = nil
         heatProtectionHoldingAdapter = false
+        limitHoldingAdapter = false
         hasReachedChargeLimit = false
         lastManageChargingEnabled = false
         lastLEDTarget = nil
@@ -640,18 +712,22 @@ class ChargeManager {
             Defaults[.showChargingStatusChangedNotification]
         else { return }
 
+        postNotification(
+            identifier: "chargingStateChanged",
+            title: charging ? String(localized: "Charging Resumed") : String(localized: "Charging Paused"),
+            body: reason)
+    }
+
+    private func postNotification(identifier: String, title: String, body: String?) {
+        guard !Defaults[.disableNotifications] else { return }
         let content = UNMutableNotificationContent()
-        content.title = charging ? String(localized: "Charging Resumed") : String(localized: "Charging Paused")
-        if let reason {
-            content.body = reason
+        content.title = title
+        if let body {
+            content.body = body
         }
         content.sound = .default
 
-        let request = UNNotificationRequest(
-            identifier: "chargingStateChanged",
-            content: content,
-            trigger: nil
-        )
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
 
         UNUserNotificationCenter.current().add(request) { [logger] error in
             if let error {
