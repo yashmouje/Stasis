@@ -47,7 +47,10 @@ final class StatusBarManager {
 
         settingsObservation = Task { [weak self] in
             for await _ in Defaults.updates(
-                [.batteryPercentageDisplayLocation, .showBatteryStateInStatusIcon],
+                [
+                    .batteryPercentageDisplayLocation, .showBatteryStateInStatusIcon,
+                    .colorBatteryFillByLevel,
+                ],
                 initial: false
             ) {
                 self?.render()
@@ -61,7 +64,8 @@ final class StatusBarManager {
             chargingMode: viewModel.chargingMode,
             isLowPowerModeEnabled: viewModel.isLowPowerModeEnabled,
             percentageDisplayLocation: Defaults[.batteryPercentageDisplayLocation],
-            showsLowBatteryWarning: Defaults[.showBatteryStateInStatusIcon]
+            showsLowBatteryWarning: Defaults[.showBatteryStateInStatusIcon],
+            colorsFillByLevel: Defaults[.colorBatteryFillByLevel]
         )
     }
 

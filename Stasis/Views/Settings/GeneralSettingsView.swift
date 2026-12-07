@@ -5,6 +5,7 @@ struct GeneralSettingsView: View {
     @Default(.launchAtLogin) var launchAtLogin
     @Default(.batteryPercentageDisplayLocation) var batteryPercentageDisplayLocation
     @Default(.showBatteryStateInStatusIcon) var showBatteryStateInStatusIcon
+    @Default(.colorBatteryFillByLevel) var colorBatteryFillByLevel
     @Default(.disableNotifications) var disableNotifications
     @Default(.showChargingStatusChangedNotification) var showChargingStatusChangedNotification
 
@@ -21,6 +22,7 @@ struct GeneralSettingsView: View {
                     Text("Inside icon").tag(PercentageDisplayLocation.insideIcon)
                 }
                 Toggle("Show battery state", isOn: $showBatteryStateInStatusIcon)
+                Toggle("Color fill by charge level", isOn: $colorBatteryFillByLevel)
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Menu Bar Icon")

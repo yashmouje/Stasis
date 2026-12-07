@@ -27,6 +27,7 @@ extension Defaults.Keys {
         "batteryPercentageDisplayLocation", default: .nextToIcon)
     static let showBatteryStateInStatusIcon = Key<Bool>(
         "showBatteryStateInStatusIcon", default: true)
+    static let colorBatteryFillByLevel = Key<Bool>("colorBatteryFillByLevel", default: true)
 
     // Notifications
     static let disableNotifications = Key<Bool>("disableNotifications", default: false)
