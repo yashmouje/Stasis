@@ -82,6 +82,10 @@ final class ChargingHelper: NSObject, ChargingHelperProtocol {
         }
     }
 
+    func ping(reply: @escaping @Sendable () -> Void) {
+        reply()
+    }
+
     func resetToDefaults() {
         do {
             if battery.capabilities.inhibitChargeControl {

@@ -122,6 +122,25 @@ struct ChargingSettingsView: View {
         }
     }
 
+    private var helperNotRespondingRow: some View {
+        LabeledContent {
+            Button("Repair") {
+                repairHelper()
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("The charging helper is registered but isn't responding, usually because Stasis was moved or rebuilt. Repair registers it again from this copy; you may need to approve it in Login Items.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                if let repairError = helperManager.repairError {
+                    Text("Repair failed: \(repairError)")
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+    }
+
     private var hasAnyControl: Bool {
         hasChargingControl || hasAdapterControl || usesNativeChargeLimit
     }
@@ -158,6 +177,10 @@ struct ChargingSettingsView: View {
 
                 if !usesNativeChargeLimit && helperManager.helperStatus == .requiresApproval {
                     helperApprovalRow
+                }
+
+                if manageCharging && !usesNativeChargeLimit && helperManager.helperStatus == .notResponding {
+                    helperNotRespondingRow
                 }
 
                 if manageCharging && !usesNativeChargeLimit && helperManager.helperStatus == .notInstalled {
@@ -215,6 +238,10 @@ struct ChargingSettingsView: View {
 
                     if helperManager.helperStatus == .requiresApproval {
                         helperApprovalRow
+                    }
+
+                    if helperManager.helperStatus == .notResponding {
+                        helperNotRespondingRow
                     }
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -478,8 +505,8 @@ struct ChargingSettingsView: View {
         .animation(.default, value: heatAwareLimitEnabled)
         .animation(.default, value: manageMagSafeLED)
         .animation(.default, value: helperManager.helperStatus)
-        .onAppear {
-            helperManager.refreshStatus()
+        .task {
+            await helperManager.verifyHelper()
         }
         // macOS posts nothing when the user approves the helper in System Settings, so poll while
         // approval is pending and the pane is open.
@@ -551,8 +578,20 @@ struct ChargingSettingsView: View {
         }
     }
 
+    private func repairHelper() {
+        do {
+            try helperManager.repair()
+        } catch {
+            logger.error("Failed to repair charging helper: \(error)")
+        }
+    }
+
     private func checkApprovalStatus() {
+        let wasAwaitingApproval = helperManager.helperStatus == .requiresApproval
         helperManager.refreshStatus()
+        if wasAwaitingApproval && helperManager.helperStatus == .installed {
+            Task { await helperManager.verifyHelper() }
+        }
         // On the macOS Charge Limit path the helper is separate from charge management.
         if helperManager.helperStatus == .installed && !usesNativeChargeLimit {
             manageCharging = true

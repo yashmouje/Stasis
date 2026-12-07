@@ -31,6 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         Task {
             await setupServices()
+            Task { await ChargingHelperManager.shared.verifyAtLaunch() }
             setupMenu()
             showWelcomeIfNeeded()
             UpdateChecker.shared.startDailyChecks()

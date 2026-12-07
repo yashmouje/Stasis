@@ -87,6 +87,8 @@ class ChargeManager {
             return String(localized: "Charging helper is not installed. Reinstall it in Settings.")
         case .requiresApproval:
             return String(localized: "Approve Stasis in System Settings \u{2192} Login Items.")
+        case .notResponding:
+            return String(localized: "Charging helper isn't responding. Repair it in Settings.")
         case .installed:
             return commandErrors.values.sorted().first ?? heatProtectionIssue
         }
@@ -824,6 +826,7 @@ class ChargeManager {
         commandErrors[command] = error.localizedDescription
         // The daemon may have been removed from Login Items while the app was running.
         ChargingHelperManager.shared.refreshStatus()
+        Task { await ChargingHelperManager.shared.verifyHelper() }
     }
 
     private func updateSleepAssertion(shouldPreventSleep: Bool) {
