@@ -57,6 +57,8 @@ extension Defaults.Keys {
     static let manageMagSafeLED = Key<Bool>("manageMagSafeLED", default: true)
     static let heatProtectionMagSafeLEDState = Key<MagSafeLEDState>(
         "heatProtectionMagSafeLEDState", default: MagSafeLEDState.blinkOrangeSlow)
+    static let blinkMagSafeLEDWhenLow = Key<Bool>("blinkMagSafeLEDWhenLow", default: true)
+    static let fadeMagSafeLEDAtLimit = Key<Bool>("fadeMagSafeLEDAtLimit", default: true)
     // Advanced
     static let useHardwarePercentage = Key<Bool>("useHardwarePercentage", default: false)
 }

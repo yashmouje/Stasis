@@ -11,6 +11,13 @@ private let forceDischargeFloorPercentage = 10
 /// On the macOS Charge Limit path heat protection toggles the adapter, so it waits for the battery to
 /// cool this far below the limit before reconnecting instead of flapping at the threshold.
 private let heatProtectionHysteresisCelsius = 2.0
+private let lowBatteryLEDThresholdPercentage = 25
+/// The LED can't blend colors, but shifting how long each period spends on amber versus green reads
+/// as a fade. Writes go through the root helper at roughly 20 per second, which sets the period.
+private let limitReachedFadeDuration: TimeInterval = 2.5
+private let limitReachedFadePeriod: TimeInterval = 0.06
+/// Slices shorter than this are skipped rather than spending a write on an invisible flash.
+private let limitReachedFadeMinimumSlice: TimeInterval = 0.008
 
 private enum ChargeCommand {
     case charging
@@ -36,6 +43,8 @@ class ChargeManager {
     private(set) var forceDischargeActive = false
     private var heatProtectionIssue: String?
     private var heatProtectionHoldingAdapter = false
+    private var lastLEDTarget: MagSafeLEDState?
+    private var limitReachedFadeTask: Task<Void, Never>?
     private var commandErrors: [ChargeCommand: String] = [:]
     private var appliedNativeChargeLimit: Int?
     private var nativeChargeLimitWritesInFlight = 0
@@ -132,7 +141,8 @@ class ChargeManager {
                 [
                     .manageCharging, .sailingMode, .automaticDischarge,
                     .disableSleepUntilChargeLimit,
-                    .enableHeatProtectionMode, .manageMagSafeLED, .useHardwarePercentage,
+                    .enableHeatProtectionMode, .manageMagSafeLED, .blinkMagSafeLEDWhenLow,
+                    .useHardwarePercentage,
                     .chargeLimit, .sailingModeLimit, .heatProtectionLimit,
                     .heatProtectionMagSafeLEDState,
                 ],
@@ -343,7 +353,7 @@ class ChargeManager {
             setAdapter(enabled: desiredAdapter)
         }
         if let desiredLED, capabilities.hasMagSafe, capabilities.magsafeLEDControl {
-            setLED(state: desiredLED)
+            applyLED(desiredLED, batteryPercentage: batteryPercentage)
         }
 
         let shouldPreventSleep = Defaults[.disableSleepUntilChargeLimit]
@@ -401,7 +411,7 @@ class ChargeManager {
                 } else {
                     ledState = charging ? .orange : .green
                 }
-                setLED(state: ledState)
+                applyLED(ledState, batteryPercentage: batteryPercentage)
             }
         }
 
@@ -427,6 +437,9 @@ class ChargeManager {
         lastNotifiedChargingState = nil
         hasReachedChargeLimit = false
         heatProtectionHoldingAdapter = false
+        // Plugging in at the limit is not "reaching" it, so the next green must not fade in.
+        lastLEDTarget = nil
+        cancelLimitReachedFade()
     }
 
     private func resetToDefaults() {
@@ -435,6 +448,8 @@ class ChargeManager {
         heatProtectionHoldingAdapter = false
         hasReachedChargeLimit = false
         lastManageChargingEnabled = false
+        lastLEDTarget = nil
+        cancelLimitReachedFade()
         updateSleepAssertion(shouldPreventSleep: false)
         guard ChargingHelperManager.shared.isInstalled else { return }
         let capabilities = batteryService.deviceCapabilities
@@ -475,6 +490,63 @@ class ChargeManager {
                 commandFailed(.adapter, error: error)
             }
         }
+    }
+
+    /// Layers the low-battery blink and the limit-reached fade over the state the charge logic chose.
+    private func applyLED(_ requested: MagSafeLEDState, batteryPercentage: Int) {
+        var target = requested
+        if target == .orange && Defaults[.blinkMagSafeLEDWhenLow]
+            && batteryPercentage < lowBatteryLEDThresholdPercentage
+        {
+            target = .blinkOrangeFast
+        }
+
+        let previous = lastLEDTarget
+        lastLEDTarget = target
+
+        guard target == .green else {
+            cancelLimitReachedFade()
+            setLED(state: target)
+            return
+        }
+        let wasCharging = previous == .orange || previous == .blinkOrangeFast
+        if wasCharging && Defaults[.fadeMagSafeLEDAtLimit] {
+            fadeToLimitReached()
+            return
+        }
+        // Evaluations keep arriving during the fade; it settles on green by itself.
+        guard limitReachedFadeTask == nil else { return }
+        setLED(state: .green)
+    }
+
+    private func fadeToLimitReached() {
+        cancelLimitReachedFade()
+        logger.info("Charge limit reached, fading MagSafe LED from amber to green")
+        limitReachedFadeTask = Task { [weak self] in
+            let start = Date()
+            while !Task.isCancelled {
+                let progress = Date().timeIntervalSince(start) / limitReachedFadeDuration
+                guard progress < 1 else { break }
+                let amberSlice = limitReachedFadePeriod * (1 - progress)
+                let greenSlice = limitReachedFadePeriod * progress
+                if amberSlice >= limitReachedFadeMinimumSlice {
+                    self?.setLED(state: .orange)
+                    try? await Task.sleep(for: .seconds(amberSlice))
+                }
+                if greenSlice >= limitReachedFadeMinimumSlice {
+                    self?.setLED(state: .green)
+                    try? await Task.sleep(for: .seconds(greenSlice))
+                }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.limitReachedFadeTask = nil
+            self.setLED(state: .green)
+        }
+    }
+
+    private func cancelLimitReachedFade() {
+        limitReachedFadeTask?.cancel()
+        limitReachedFadeTask = nil
     }
 
     private func setLED(state: MagSafeLEDState) {
@@ -623,6 +695,7 @@ class ChargeManager {
     }
 
     func stop() {
+        cancelLimitReachedFade()
         startupTask?.cancel()
         startupTask = nil
         nativeChargeLimitObservation?.cancel()

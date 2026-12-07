@@ -14,6 +14,8 @@ struct ChargingSettingsView: View {
     @Default(.heatProtectionLimit) var heatProtectionLimit
     @Default(.manageMagSafeLED) var manageMagSafeLED
     @Default(.heatProtectionMagSafeLEDState) var heatProtectionMagSafeLEDState
+    @Default(.blinkMagSafeLEDWhenLow) var blinkMagSafeLEDWhenLow
+    @Default(.fadeMagSafeLEDAtLimit) var fadeMagSafeLEDAtLimit
     @State private var helperManager = ChargingHelperManager.shared
     @State private var installError: String?
 
@@ -323,6 +325,8 @@ struct ChargingSettingsView: View {
                         .disabled(!magSafeLEDAvailable)
 
                         if manageMagSafeLED && magSafeLEDAvailable {
+                            Toggle("Blink fast while charging below 25%", isOn: $blinkMagSafeLEDWhenLow)
+                            Toggle("Fade from amber to green when the charge limit is reached", isOn: $fadeMagSafeLEDAtLimit)
                             if enableHeatProtectionMode && heatProtectionSupported {
                                 Picker(
                                     "LED during heat protection",
