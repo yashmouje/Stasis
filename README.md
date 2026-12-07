@@ -77,7 +77,25 @@ cd Stasis
 open stasis.xcodeproj
 ```
 
-Requires Xcode 26 or later. Dependencies resolve through Swift Package Manager. To sign with your own Apple ID, set your team under **Signing & Capabilities** for each target. The charging helper trusts whichever team signed it.
+Requires Xcode 26 or later. Dependencies resolve through Swift Package Manager.
+
+#### Signing, and getting Advanced Controls
+
+The charge limit works in any build. **Advanced Controls need a build signed with an Apple developer team**, because the root helper only accepts the Stasis app signed by the same team as itself, and refuses to run without one. A free Apple ID works:
+
+1. In Xcode, open **Settings → Accounts**, add your Apple ID, and note your team's ID (10 characters, shown under the team).
+2. Build with that team, from the repository folder:
+
+   ```bash
+   xcodebuild -scheme stasis-release -configuration Release \
+     DEVELOPMENT_TEAM=<your team ID> -allowProvisioningUpdates build
+   ```
+
+   Or set the team under **Signing & Capabilities** for each of the five targets in Xcode.
+
+Apple Development certificates include your Apple ID's email address in the app's signature. That's fine for your own Mac, but check it before sharing a build.
+
+Coding agents (Claude Code, Codex and others) can find build, signing and security notes in [AGENTS.md](AGENTS.md).
 
 ## Contributing
 
