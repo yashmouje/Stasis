@@ -7,6 +7,9 @@ struct PowerSankeyView: View {
     let adapterPower: Double
     let systemPower: Double
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sweepClock = SweepClock()
+
     private enum Layout {
         static let nodeWidth: CGFloat = 60
         static let gap: CGFloat = 5
@@ -16,6 +19,24 @@ struct PowerSankeyView: View {
         static let flowOpacity: Double = 0.15
         static let powerLabelSize: CGFloat = 13
         static let powerLabelSpacing: CGFloat = 45
+        static let glowOpacity: Double = 0.14
+        static let glowWidth: CGFloat = 80
+    }
+
+    /// Points per second the glow travels: an unhurried sweep at low power, quicker under load.
+    private static func sweepSpeed(watts: Double) -> CGFloat {
+        min(70 + CGFloat(abs(watts)) * 3, 220)
+    }
+
+    private func flowCanvas(
+        _ draw: @escaping (GraphicsContext, CGSize, TimeInterval) -> Void
+    ) -> some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                draw(context, size, time)
+            }
+        }
     }
 
     var body: some View {
@@ -40,23 +61,23 @@ struct PowerSankeyView: View {
         switch powerSource {
         case .acAdapter:
             if batteryPower > 0 {
-                Canvas { context, size in
-                    drawSplitSankeyFlow(context: context, size: size)
+                flowCanvas { context, size, time in
+                    drawSplitSankeyFlow(context: context, size: size, time: time)
                 }
                 VStack(spacing: Layout.powerLabelSpacing) {
                     PowerLabel(power: batteryPower)
                     PowerLabel(power: systemPower)
                 }
             } else {
-                Canvas { context, size in
-                    drawSimpleFlow(context: context, size: size)
+                flowCanvas { context, size, time in
+                    drawSimpleFlow(context: context, size: size, watts: adapterPower, time: time)
                 }
                 PowerLabel(power: adapterPower)
             }
 
         case .both:
-            Canvas { context, size in
-                drawMergeSankeyFlow(context: context, size: size)
+            flowCanvas { context, size, time in
+                drawMergeSankeyFlow(context: context, size: size, time: time)
             }
             VStack(spacing: Layout.powerLabelSpacing) {
                 PowerLabel(power: batteryPower)
@@ -64,8 +85,8 @@ struct PowerSankeyView: View {
             }
 
         case .battery:
-            Canvas { context, size in
-                drawSimpleFlow(context: context, size: size)
+            flowCanvas { context, size, time in
+                drawSimpleFlow(context: context, size: size, watts: systemPower, time: time)
             }
             PowerLabel(power: systemPower)
         }
@@ -137,7 +158,7 @@ struct PowerSankeyView: View {
         }
     }
 
-    private func drawMergeSankeyFlow(context: GraphicsContext, size: CGSize) {
+    private func drawMergeSankeyFlow(context: GraphicsContext, size: CGSize, time: TimeInterval) {
         let leftX = Layout.nodeWidth + Layout.gap
         let rightX = size.width - Layout.nodeWidth - Layout.gap
         let smallHeight = (size.height - Layout.spacerHeight) / 2
@@ -150,7 +171,10 @@ struct PowerSankeyView: View {
                 x: rightX,
                 y: size.height / 2 - Layout.largeNodeHeight / 2
             ),
-            bottomRight: CGPoint(x: rightX, y: size.height / 2)
+            bottomRight: CGPoint(x: rightX, y: size.height / 2),
+            tube: 0,
+            watts: batteryPower,
+            time: time
         )
 
         drawTube(
@@ -161,11 +185,14 @@ struct PowerSankeyView: View {
             bottomRight: CGPoint(
                 x: rightX,
                 y: size.height / 2 + Layout.largeNodeHeight / 2
-            )
+            ),
+            tube: 1,
+            watts: adapterPower,
+            time: time
         )
     }
 
-    private func drawSplitSankeyFlow(context: GraphicsContext, size: CGSize) {
+    private func drawSplitSankeyFlow(context: GraphicsContext, size: CGSize, time: TimeInterval) {
         let leftX = Layout.nodeWidth + Layout.gap
         let rightX = size.width - Layout.nodeWidth - Layout.gap
         let smallHeight = (size.height - Layout.spacerHeight) / 2
@@ -178,7 +205,10 @@ struct PowerSankeyView: View {
             ),
             bottomLeft: CGPoint(x: leftX, y: size.height / 2),
             topRight: CGPoint(x: rightX, y: 0),
-            bottomRight: CGPoint(x: rightX, y: smallHeight)
+            bottomRight: CGPoint(x: rightX, y: smallHeight),
+            tube: 0,
+            watts: batteryPower,
+            time: time
         )
 
         drawTube(
@@ -189,11 +219,16 @@ struct PowerSankeyView: View {
                 y: size.height / 2 + Layout.largeNodeHeight / 2
             ),
             topRight: CGPoint(x: rightX, y: size.height - smallHeight),
-            bottomRight: CGPoint(x: rightX, y: size.height)
+            bottomRight: CGPoint(x: rightX, y: size.height),
+            tube: 1,
+            watts: systemPower,
+            time: time
         )
     }
 
-    private func drawSimpleFlow(context: GraphicsContext, size: CGSize) {
+    private func drawSimpleFlow(
+        context: GraphicsContext, size: CGSize, watts: Double, time: TimeInterval
+    ) {
         let leftX = Layout.nodeWidth + Layout.gap
         let rightX = size.width - Layout.nodeWidth - Layout.gap
 
@@ -202,17 +237,23 @@ struct PowerSankeyView: View {
             topLeft: CGPoint(x: leftX, y: 0),
             bottomLeft: CGPoint(x: leftX, y: size.height),
             topRight: CGPoint(x: rightX, y: 0),
-            bottomRight: CGPoint(x: rightX, y: size.height)
+            bottomRight: CGPoint(x: rightX, y: size.height),
+            tube: 0,
+            watts: watts,
+            time: time
         )
     }
 
-    /// Draws a unified curved "tube" between four specific corners
+    /// Draws a curved "tube" between four corners, with a glow sweeping from left to right.
     private func drawTube(
         context: GraphicsContext,
         topLeft: CGPoint,
         bottomLeft: CGPoint,
         topRight: CGPoint,
-        bottomRight: CGPoint
+        bottomRight: CGPoint,
+        tube: Int,
+        watts: Double,
+        time: TimeInterval
     ) {
         let controlX = topLeft.x + (topRight.x - topLeft.x) * 0.5
 
@@ -236,6 +277,43 @@ struct PowerSankeyView: View {
             path,
             with: .color(Color.primary.opacity(Layout.flowOpacity))
         )
+
+        guard abs(watts) >= 1 else { return }
+        var glow = context
+        glow.clip(to: path)
+
+        // The glow enters fully hidden left of the tube and leaves fully hidden on the right, so
+        // the loop restarts without a visible jump.
+        let span = topRight.x - topLeft.x + Layout.glowWidth
+        let travelled = sweepClock.advance(
+            tube: tube, to: time, speed: Self.sweepSpeed(watts: watts), wrappingAt: span)
+        let glowStart = topLeft.x - Layout.glowWidth + travelled
+        let bounds = path.boundingRect
+        let highlight = Color.primary.opacity(Layout.glowOpacity)
+        glow.fill(
+            Path(CGRect(x: glowStart, y: bounds.minY, width: Layout.glowWidth, height: bounds.height)),
+            with: .linearGradient(
+                Gradient(colors: [highlight.opacity(0), highlight, highlight.opacity(0)]),
+                startPoint: CGPoint(x: glowStart, y: 0),
+                endPoint: CGPoint(x: glowStart + Layout.glowWidth, y: 0)
+            )
+        )
+    }
+}
+/// Advances each tube's glow by elapsed time × current speed. Deriving the position from absolute
+/// time × speed instead would make it jump whenever the wattage, and so the speed, changes.
+private final class SweepClock {
+    /// Longer gaps (the menu was closed) resume where the glow was rather than leaping ahead.
+    private static let maximumStep: TimeInterval = 0.1
+    private var positions: [Int: CGFloat] = [:]
+    private var lastTimes: [Int: TimeInterval] = [:]
+
+    func advance(tube: Int, to time: TimeInterval, speed: CGFloat, wrappingAt span: CGFloat) -> CGFloat {
+        let step = lastTimes[tube].map { min(max(time - $0, 0), Self.maximumStep) } ?? 0
+        lastTimes[tube] = time
+        let position = ((positions[tube] ?? 0) + CGFloat(step) * speed).truncatingRemainder(dividingBy: span)
+        positions[tube] = position
+        return position
     }
 }
 
