@@ -22,6 +22,8 @@ struct ChargingSettingsView: View {
     @Default(.heatAwareLimitEnabled) var heatAwareLimitEnabled
     @Default(.heatAwareThreshold) var heatAwareThreshold
     @Default(.heatAwareLimit) var heatAwareLimit
+    @Default(.calibrationReminderEnabled) var calibrationReminderEnabled
+    @Default(.lastCalibrationDate) var lastCalibrationDate
     @State private var helperManager = ChargingHelperManager.shared
     @State private var installError: String?
 
@@ -398,6 +400,33 @@ struct ChargingSettingsView: View {
                 } footer: {
                     if heatAwareLimitEnabled, let note = belowNativeLimitNote(for: heatAwareLimit) {
                         Text(note)
+                    }
+                }
+
+                Section {
+                    Toggle("Remind me monthly", isOn: $calibrationReminderEnabled)
+                        .disabled(!hasAdapterControl || (usesNativeChargeLimit && !helperInstalled))
+                    LabeledContent("Last calibrated") {
+                        Text(
+                            lastCalibrationDate.map { $0.formatted(date: .abbreviated, time: .omitted) }
+                                ?? String(localized: "Never")
+                        )
+                        .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Calibration")
+                        Text(
+                            "Holding a limit for months lets the battery gauge drift. Calibrating runs a full cycle to keep the percentage and health readings accurate. Start it from the Stasis menu."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    if !hasAdapterControl {
+                        Text("Adapter control is not supported on this device.")
+                    } else if usesNativeChargeLimit && !helperInstalled {
+                        Text("Requires advanced controls.")
                     }
                 }
 

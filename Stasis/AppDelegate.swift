@@ -99,6 +99,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         _ = self.viewModel.chargeManagementIssue
                         _ = self.viewModel.forceDischargeAvailable
                         _ = self.viewModel.chargeStatusNote
+                        _ = self.viewModel.calibrationActive
                     } onChange: {
                         Task { @MainActor in
                             continuation.resume()

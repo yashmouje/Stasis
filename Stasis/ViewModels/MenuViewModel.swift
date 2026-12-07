@@ -34,6 +34,8 @@ class MenuViewModel {
     var forceDischargeActive: Bool { chargeManager.forceDischargeActive }
     var forceDischargeAvailable: Bool { chargeManager.forceDischargeAvailable }
     var chargeStatusNote: String? { chargeManager.chargeStatusNote }
+    var calibrationActive: Bool { chargeManager.calibrationPhase != nil }
+    var calibrationAvailable: Bool { chargeManager.calibrationAvailable }
     var chargeManagementIssue: String? { chargeManager.chargeManagementIssue }
     var manageChargingEnabled: Bool { Defaults[.manageCharging] }
     var adapterConnected: Bool = false
@@ -106,6 +108,14 @@ class MenuViewModel {
 
     func toggleForceDischarge() {
         chargeManager.toggleForceDischarge()
+    }
+
+    func startCalibration() {
+        chargeManager.startCalibration()
+    }
+
+    func cancelCalibration() {
+        chargeManager.cancelCalibration()
     }
 
     private func updateFormattedValues(from metrics: BatteryMetrics, adapter: AdapterMetrics) {

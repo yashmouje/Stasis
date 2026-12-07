@@ -18,6 +18,12 @@ nonisolated struct BatteryHealthSample: Codable, Equatable, Sendable, Defaults.S
     var cycleCount: Int
 }
 
+nonisolated enum CalibrationPhase: String, Codable, Sendable, Defaults.Serializable {
+    case dischargingToLow
+    case chargingToFull
+    case returningToLimit
+}
+
 nonisolated struct BatteryUsageInsights: Codable, Equatable, Sendable, Defaults.Serializable {
     var trackingSince: Date
     var lastSampleDate: Date
@@ -47,6 +53,7 @@ extension Defaults.Keys {
     static let disableNotifications = Key<Bool>("disableNotifications", default: false)
     static let showChargingStatusChangedNotification = Key<Bool>(
         "showChargingStatusChangedNotification", default: true)
+    static let lowBatteryReminderEnabled = Key<Bool>("lowBatteryReminderEnabled", default: true)
 
     // Menu Dashboard
     static let showTimeTillDischarge = Key<Bool>("showTimeTillDischarge", default: true)
@@ -91,6 +98,15 @@ extension Defaults.Keys {
     static let heatAwareLimitEnabled = Key<Bool>("heatAwareLimitEnabled", default: false)
     static let heatAwareThreshold = Key<Int>("heatAwareThreshold", default: 35)
     static let heatAwareLimit = Key<Int>("heatAwareLimit", default: 70)
+
+    // Charging - Calibration
+    static let calibrationPhase = Key<CalibrationPhase?>("calibrationPhase")
+    static let calibrationFullSince = Key<Date?>("calibrationFullSince")
+    static let lastCalibrationDate = Key<Date?>("lastCalibrationDate")
+    static let calibrationReminderEnabled = Key<Bool>("calibrationReminderEnabled", default: true)
+    /// When reminders started counting, so a Mac that was never calibrated isn't nagged on day one.
+    static let calibrationReminderBaseline = Key<Date?>("calibrationReminderBaseline")
+    static let lastCalibrationReminderDate = Key<Date?>("lastCalibrationReminderDate")
 
     // Battery Usage Insights
     static let batteryUsageInsights = Key<BatteryUsageInsights?>("batteryUsageInsights")

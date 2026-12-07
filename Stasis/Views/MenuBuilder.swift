@@ -60,12 +60,27 @@ class MenuBuilder {
             ))
         }
 
-        if viewModel.manageChargingEnabled && viewModel.adapterConnected {
+        // Calibration drives charging itself, so the manual controls step aside while it runs.
+        if viewModel.manageChargingEnabled && viewModel.adapterConnected && !viewModel.calibrationActive {
             menu.addItem(NSMenuItem.separator())
             menu.addItem(createMenuItem(view: ChargeLimitOverrideToggleView(viewModel: viewModel)))
             if viewModel.forceDischargeAvailable {
                 menu.addItem(createMenuItem(view: ForceDischargeToggleView(viewModel: viewModel)))
             }
+        }
+
+        if viewModel.manageChargingEnabled && viewModel.calibrationAvailable {
+            menu.addItem(NSMenuItem.separator())
+            let calibrationItem = NSMenuItem(
+                title: viewModel.calibrationActive
+                    ? String(localized: "Cancel Calibration")
+                    : String(localized: "Calibrate Battery\u{2026}"),
+                action: viewModel.calibrationActive
+                    ? #selector(handleCancelCalibration) : #selector(handleStartCalibration),
+                keyEquivalent: ""
+            )
+            calibrationItem.target = self
+            menu.addItem(calibrationItem)
         }
 
         menu.addItem(NSMenuItem.separator())
@@ -217,6 +232,24 @@ class MenuBuilder {
         menuItem.view = hostingView
 
         return menuItem
+    }
+
+    @objc private func handleStartCalibration() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Calibrate the battery?")
+        alert.informativeText = String(
+            localized:
+                "Stasis will run from the battery down to 15%, charge to 100% and hold for an hour, then return to your charge limit. This takes several hours; keep your Mac plugged in."
+        )
+        alert.addButton(withTitle: String(localized: "Start Calibration"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        viewModel.startCalibration()
+    }
+
+    @objc private func handleCancelCalibration() {
+        viewModel.cancelCalibration()
     }
 
     @objc private func handleSettings() {

@@ -16,6 +16,12 @@ private let lowBatteryLEDThresholdPercentage = 25
 /// below it, so the battery tops up in shallow mid-range cycles instead of toggling every percent.
 private let softwareLimitBandPercentage = 3
 private let heatAwareHysteresisCelsius = 2.0
+private let calibrationLowPercentage = 15
+/// Holding at full lets the gauge settle and the cells balance before returning to the limit.
+private let calibrationFullHold: TimeInterval = 60 * 60
+private let calibrationReminderInterval: TimeInterval = 30 * 24 * 60 * 60
+private let calibrationReminderRepeatInterval: TimeInterval = 7 * 24 * 60 * 60
+private let lowBatteryReminderPercentage = 20
 /// The LED can't blend colors, but shifting how long each period spends on amber versus green reads
 /// as a fade. Writes go through the root helper at roughly 20 per second, which sets the period.
 private let limitReachedFadeDuration: TimeInterval = 2.5
@@ -48,8 +54,12 @@ class ChargeManager {
     private var heatProtectionIssue: String?
     private var heatProtectionHoldingAdapter = false
     private var limitHoldingAdapter = false
+    private var lowBatteryReminderSent = false
     private(set) var deskModeActive = false
     private(set) var heatAwareLimitActive = false
+    private(set) var calibrationPhase: CalibrationPhase? = Defaults[.calibrationPhase] {
+        didSet { Defaults[.calibrationPhase] = calibrationPhase }
+    }
     private var lastLEDTarget: MagSafeLEDState?
     private var limitReachedFadeTask: Task<Void, Never>?
     private var commandErrors: [ChargeCommand: String] = [:]
@@ -82,8 +92,21 @@ class ChargeManager {
         }
     }
 
+    /// Calibration drains the battery while plugged in, which needs adapter control.
+    var calibrationAvailable: Bool { forceDischargeAvailable }
+
     var chargeStatusNote: String? {
         guard Defaults[.manageCharging] else { return nil }
+        switch calibrationPhase {
+        case .dischargingToLow:
+            return String(localized: "Calibrating: discharging to \(calibrationLowPercentage)%")
+        case .chargingToFull:
+            return String(localized: "Calibrating: charging to 100% and holding for an hour")
+        case .returningToLimit:
+            return String(localized: "Calibrating: returning to your charge limit")
+        case nil:
+            break
+        }
         if heatAwareLimitActive {
             return String(localized: "Battery is warm: holding at \(Defaults[.heatAwareLimit])%")
         }
@@ -244,6 +267,14 @@ class ChargeManager {
             }
         }
 
+        updateLowBatteryReminder(controlState: controlState)
+        if Defaults[.manageCharging] {
+            advanceCalibration(batteryPercentage: controlState.batteryPercentage)
+            remindToCalibrateIfDue()
+        } else if calibrationPhase != nil {
+            cancelCalibration()
+        }
+
         guard Defaults[.manageCharging], controlState.adapterConnected else {
             if chargeLimitOverrideActive, !controlState.adapterConnected {
                 chargeLimitOverrideActive = false
@@ -359,8 +390,10 @@ class ChargeManager {
             }
         }
 
-        if forceDischargeActive {
+        if forceDischargeActive || calibrationPhase == .dischargingToLow {
             desiredCharging = false
+            desiredAdapter = false
+        } else if calibrationPhase == .returningToLimit && batteryPercentage > chargeLimit {
             desiredAdapter = false
         }
 
@@ -393,14 +426,23 @@ class ChargeManager {
         }
 
         let canHoldAdapter = helperInstalled && capabilities.adapterControl
-        if canHoldAdapter && chargeLimit < nativeLimit {
-            if batteryPercentage >= chargeLimit {
-                limitHoldingAdapter = true
-            } else if batteryPercentage <= chargeLimit - softwareLimitBandPercentage {
+        switch calibrationPhase {
+        case .dischargingToLow:
+            limitHoldingAdapter = canHoldAdapter
+        case .returningToLimit:
+            limitHoldingAdapter = canHoldAdapter && batteryPercentage > chargeLimit
+        case .chargingToFull:
+            limitHoldingAdapter = false
+        case nil:
+            if canHoldAdapter && chargeLimit < nativeLimit {
+                if batteryPercentage >= chargeLimit {
+                    limitHoldingAdapter = true
+                } else if batteryPercentage <= chargeLimit - softwareLimitBandPercentage {
+                    limitHoldingAdapter = false
+                }
+            } else {
                 limitHoldingAdapter = false
             }
-        } else {
-            limitHoldingAdapter = false
         }
 
         let wouldCharge =
@@ -424,6 +466,8 @@ class ChargeManager {
         let reason: String
         if heatProtectionHoldingAdapter {
             reason = "Battery temperature exceeds \(Defaults[.heatProtectionLimit])°C"
+        } else if calibrationPhase == .dischargingToLow {
+            reason = "Calibrating: discharging to \(calibrationLowPercentage)%"
         } else if limitHoldingAdapter {
             reason = "Holding at \(chargeLimit)%"
         } else if charging {
@@ -445,6 +489,8 @@ class ChargeManager {
                 let ledState: MagSafeLEDState
                 if heatProtectionHoldingAdapter {
                     ledState = Defaults[.heatProtectionMagSafeLEDState]
+                } else if calibrationPhase == .dischargingToLow {
+                    ledState = .off
                 } else {
                     ledState = charging ? .orange : .green
                 }
@@ -465,7 +511,7 @@ class ChargeManager {
             : nil
     }
 
-    /// The limit to enforce right now: the override raises it to 100, desk mode and
+    /// The limit to enforce right now: calibration and the override raise it to 100, desk mode and
     /// the heat-aware limit lower it.
     private func effectiveChargeLimit(controlState: BatteryControlState) -> Int {
         let userLimit = Defaults[.chargeLimit]
@@ -487,11 +533,106 @@ class ChargeManager {
             heatAwareLimitActive = false
         }
 
-        if chargeLimitOverrideActive { return 100 }
+        if calibrationPhase == .chargingToFull || chargeLimitOverrideActive { return 100 }
         var limit = userLimit
         if deskModeActive { limit = min(limit, Defaults[.deskModeLimit]) }
         if heatAwareLimitActive { limit = min(limit, Defaults[.heatAwareLimit]) }
         return limit
+    }
+
+    func startCalibration() {
+        guard calibrationAvailable, calibrationPhase == nil else { return }
+        logger.info("Starting battery calibration")
+        chargeLimitOverrideActive = false
+        forceDischargeActive = false
+        Defaults[.calibrationFullSince] = nil
+        calibrationPhase = .dischargingToLow
+        postNotification(
+            identifier: "calibration",
+            title: String(localized: "Calibration Started"),
+            body: String(
+                localized:
+                    "Stasis will discharge to \(calibrationLowPercentage)%, charge to 100%, then return to your limit. Keep your Mac plugged in."
+            ))
+        evaluate(controlState: batteryService.controlState)
+    }
+
+    func cancelCalibration() {
+        guard calibrationPhase != nil else { return }
+        logger.info("Cancelling battery calibration")
+        calibrationPhase = nil
+        Defaults[.calibrationFullSince] = nil
+        limitHoldingAdapter = false
+        evaluate(controlState: batteryService.controlState)
+    }
+
+    private func advanceCalibration(batteryPercentage: Int) {
+        switch calibrationPhase {
+        case .dischargingToLow where batteryPercentage <= calibrationLowPercentage:
+            logger.info("Calibration reached \(calibrationLowPercentage)%, charging to full")
+            calibrationPhase = .chargingToFull
+        case .chargingToFull where batteryPercentage >= 100:
+            guard let fullSince = Defaults[.calibrationFullSince] else {
+                Defaults[.calibrationFullSince] = Date()
+                return
+            }
+            if Date().timeIntervalSince(fullSince) >= calibrationFullHold {
+                logger.info("Calibration held at full, returning to the charge limit")
+                calibrationPhase = .returningToLimit
+            }
+        case .returningToLimit where batteryPercentage <= Defaults[.chargeLimit]:
+            logger.info("Calibration complete")
+            calibrationPhase = nil
+            Defaults[.calibrationFullSince] = nil
+            Defaults[.lastCalibrationDate] = Date()
+            postNotification(
+                identifier: "calibration",
+                title: String(localized: "Calibration Complete"),
+                body: String(localized: "The battery gauge is recalibrated and back at your charge limit."))
+        default:
+            break
+        }
+    }
+
+    private func remindToCalibrateIfDue() {
+        guard Defaults[.calibrationReminderEnabled], calibrationAvailable, calibrationPhase == nil
+        else { return }
+        let now = Date()
+        guard let baseline = Defaults[.lastCalibrationDate] ?? Defaults[.calibrationReminderBaseline]
+        else {
+            Defaults[.calibrationReminderBaseline] = now
+            return
+        }
+        guard now.timeIntervalSince(baseline) >= calibrationReminderInterval else { return }
+        if let lastReminder = Defaults[.lastCalibrationReminderDate],
+            now.timeIntervalSince(lastReminder) < calibrationReminderRepeatInterval
+        {
+            return
+        }
+        Defaults[.lastCalibrationReminderDate] = now
+        postNotification(
+            identifier: "calibrationReminder",
+            title: String(localized: "Time to Calibrate"),
+            body: String(
+                localized:
+                    "It's been over a month. Calibrating keeps the battery percentage and health readings accurate. Start it from the Stasis menu."
+            ))
+    }
+
+    private func updateLowBatteryReminder(controlState: BatteryControlState) {
+        if controlState.adapterConnected {
+            lowBatteryReminderSent = false
+            return
+        }
+        guard Defaults[.lowBatteryReminderEnabled], !lowBatteryReminderSent,
+            controlState.batteryPercentage > 0,
+            controlState.batteryPercentage <= lowBatteryReminderPercentage
+        else { return }
+        lowBatteryReminderSent = true
+        postNotification(
+            identifier: "lowBatteryReminder",
+            title: String(localized: "Battery at \(controlState.batteryPercentage)%"),
+            body: String(localized: "Plug in soon. Deep discharges wear the battery faster."))
     }
 
     private func supportedNativeLimit(for chargeLimit: Int, capabilities: DeviceCapabilities) -> Int {
@@ -635,7 +776,10 @@ class ChargeManager {
         // Set before the call completes so evaluations that run in the meantime don't resend it.
         appliedNativeChargeLimit = limit
         nativeChargeLimitWritesInFlight += 1
-        let isOverride = chargeLimitOverrideActive
+        // Any limit other than the user's own (override, calibration) must be restored on quit.
+        let isOverride =
+            limit != supportedNativeLimit(
+                for: Defaults[.chargeLimit], capabilities: batteryService.deviceCapabilities)
         // Stored before the write so quitting during an override can't lose the user's limit.
         if isOverride {
             Defaults[.chargeLimitOverrideApplied] = true

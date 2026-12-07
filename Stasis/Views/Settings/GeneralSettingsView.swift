@@ -8,6 +8,7 @@ struct GeneralSettingsView: View {
     @Default(.colorBatteryFillByLevel) var colorBatteryFillByLevel
     @Default(.disableNotifications) var disableNotifications
     @Default(.showChargingStatusChangedNotification) var showChargingStatusChangedNotification
+    @Default(.lowBatteryReminderEnabled) var lowBatteryReminderEnabled
 
     var body: some View {
         Form {
@@ -37,6 +38,8 @@ struct GeneralSettingsView: View {
             Section {
                 Toggle("Disable all notifications", isOn: $disableNotifications)
                 Toggle("Charging status changed", isOn: $showChargingStatusChangedNotification)
+                    .disabled(disableNotifications)
+                Toggle("Plug-in reminder at 20%", isOn: $lowBatteryReminderEnabled)
                     .disabled(disableNotifications)
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
