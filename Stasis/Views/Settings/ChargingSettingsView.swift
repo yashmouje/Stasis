@@ -1,4 +1,5 @@
 import Defaults
+import ServiceManagement
 import SwiftUI
 import os.log
 import smc_types
@@ -104,6 +105,23 @@ struct ChargingSettingsView: View {
         }
     }
 
+    private var helperApprovalRow: some View {
+        LabeledContent {
+            HStack {
+                Button("Open Login Items") {
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+                Button("Check Again") {
+                    checkApprovalStatus()
+                }
+            }
+        } label: {
+            Text("Approve Stasis in System Settings \u{2192} Login Items to continue. This updates automatically once approved.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var hasAnyControl: Bool {
         hasChargingControl || hasAdapterControl || usesNativeChargeLimit
     }
@@ -139,15 +157,7 @@ struct ChargingSettingsView: View {
                         || (!usesNativeChargeLimit && helperManager.helperStatus == .requiresApproval))
 
                 if !usesNativeChargeLimit && helperManager.helperStatus == .requiresApproval {
-                    LabeledContent {
-                        Button("Check Again") {
-                            checkApprovalStatus()
-                        }
-                    } label: {
-                        Text("Approve Stasis in System Settings \u{2192} Login Items to continue.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+                    helperApprovalRow
                 }
 
                 if manageCharging && !usesNativeChargeLimit && helperManager.helperStatus == .notInstalled {
@@ -204,15 +214,7 @@ struct ChargingSettingsView: View {
                     )
 
                     if helperManager.helperStatus == .requiresApproval {
-                        LabeledContent {
-                            Button("Check Again") {
-                                helperManager.refreshStatus()
-                            }
-                        } label: {
-                            Text("Approve Stasis in System Settings \u{2192} Login Items to continue.")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
+                        helperApprovalRow
                     }
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -479,6 +481,14 @@ struct ChargingSettingsView: View {
         .onAppear {
             helperManager.refreshStatus()
         }
+        // macOS posts nothing when the user approves the helper in System Settings, so poll while
+        // approval is pending and the pane is open.
+        .task(id: helperManager.helperStatus) {
+            while helperManager.helperStatus == .requiresApproval && !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                checkApprovalStatus()
+            }
+        }
         .alert(
             "Failed to install charging helper",
             isPresented: Binding(
@@ -543,7 +553,8 @@ struct ChargingSettingsView: View {
 
     private func checkApprovalStatus() {
         helperManager.refreshStatus()
-        if helperManager.helperStatus == .installed {
+        // On the macOS Charge Limit path the helper is separate from charge management.
+        if helperManager.helperStatus == .installed && !usesNativeChargeLimit {
             manageCharging = true
         }
     }

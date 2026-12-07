@@ -9,6 +9,7 @@ struct GeneralSettingsView: View {
     @Default(.disableNotifications) var disableNotifications
     @Default(.showChargingStatusChangedNotification) var showChargingStatusChangedNotification
     @Default(.lowBatteryReminderEnabled) var lowBatteryReminderEnabled
+    @State private var notificationPermission: NotificationPermission?
 
     var body: some View {
         Form {
@@ -41,6 +42,33 @@ struct GeneralSettingsView: View {
                     .disabled(disableNotifications)
                 Toggle("Plug-in reminder at 20%", isOn: $lowBatteryReminderEnabled)
                     .disabled(disableNotifications)
+
+                if !disableNotifications {
+                    switch notificationPermission {
+                    case .notDetermined:
+                        LabeledContent {
+                            Button("Allow") {
+                                Task { notificationPermission = await NotificationPermission.request() }
+                            }
+                        } label: {
+                            Text("Stasis hasn't been allowed to send notifications yet.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    case .denied:
+                        LabeledContent {
+                            Button("Open System Settings") {
+                                NotificationPermission.openSystemSettings()
+                            }
+                        } label: {
+                            Text("Notifications are turned off for Stasis in System Settings.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    case .allowed, nil:
+                        EmptyView()
+                    }
+                }
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Notifications")
@@ -51,6 +79,12 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .task {
+            notificationPermission = await NotificationPermission.current()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { notificationPermission = await NotificationPermission.current() }
+        }
         .scrollContentBackground(.hidden)
         .contentMargins(.top, 0)
         .onChange(of: launchAtLogin) { _, newValue in

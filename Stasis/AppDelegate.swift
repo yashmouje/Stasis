@@ -2,7 +2,6 @@ import AppKit
 import Defaults
 import IOKit
 import Observation
-import UserNotifications
 
 class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusBarManager: StatusBarManager!
@@ -11,6 +10,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var menuBuilder: MenuBuilder!
     private var chargeManager: ChargeManager!
     private var settingsWindowController: SettingsWindowController!
+    private var welcomeWindowController: WelcomeWindowController?
     private var menu: NSMenu!
     private var settingsObservation: Task<Void, Never>?
     private var adapterObservation: Task<Void, Never>?
@@ -30,7 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task {
             await setupServices()
             setupMenu()
-            requestNotificationPermissions()
+            showWelcomeIfNeeded()
         }
     }
 
@@ -114,10 +114,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuBuilder.populateMenu(menu)
     }
 
-    private func requestNotificationPermissions() {
-        UNUserNotificationCenter.current().requestAuthorization(
-            options: [.alert, .sound]
-        ) { _, _ in }
+    private func showWelcomeIfNeeded() {
+        guard !Defaults[.hasSeenWelcome] else { return }
+        let controller = WelcomeWindowController { [weak self] in
+            self?.settingsWindowController.showSettings()
+        }
+        welcomeWindowController = controller
+        controller.show()
     }
 
     func menuWillOpen(_ menu: NSMenu) {

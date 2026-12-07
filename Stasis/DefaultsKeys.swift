@@ -41,6 +41,7 @@ nonisolated struct BatteryUsageInsights: Codable, Equatable, Sendable, Defaults.
 extension Defaults.Keys {
     // General
     static let launchAtLogin = Key<Bool>("launchAtLogin", default: false)
+    static let hasSeenWelcome = Key<Bool>("hasSeenWelcome", default: false)
 
     // Status Icon
     static let batteryPercentageDisplayLocation = Key<PercentageDisplayLocation>(
