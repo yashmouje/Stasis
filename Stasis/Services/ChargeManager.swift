@@ -212,10 +212,6 @@ class ChargeManager {
     private func evaluate(controlState: BatteryControlState) {
         var stateWasCleared = false
 
-        batteryService.setBackgroundTemperaturePolling(
-            enabled: Defaults[.manageCharging] && controlState.adapterConnected
-                && Defaults[.enableHeatProtectionMode] && heatProtectionSupported)
-
         if controlState.adapterConnected != lastAdapterConnected {
             logger.info("Adapter connection changed: \(controlState.adapterConnected)")
             lastAdapterConnected = controlState.adapterConnected

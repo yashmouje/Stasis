@@ -18,6 +18,20 @@ nonisolated struct BatteryHealthSample: Codable, Equatable, Sendable, Defaults.S
     var cycleCount: Int
 }
 
+nonisolated struct BatteryUsageInsights: Codable, Equatable, Sendable, Defaults.Serializable {
+    var trackingSince: Date
+    var lastSampleDate: Date
+    var trackedSeconds: Double = 0
+    var secondsAboveEightyPercent: Double = 0
+    /// Only time with a temperature reading counts toward the hot share.
+    var temperatureTrackedSeconds: Double = 0
+    var secondsHot: Double = 0
+    var dischargeSessions: Int = 0
+    var totalDischargeDepth: Int = 0
+    /// Set while unplugged: the level the current discharge started from.
+    var dischargeStartPercentage: Int?
+}
+
 extension Defaults.Keys {
     // General
     static let launchAtLogin = Key<Bool>("launchAtLogin", default: false)
@@ -66,6 +80,9 @@ extension Defaults.Keys {
         "heatProtectionMagSafeLEDState", default: MagSafeLEDState.blinkOrangeSlow)
     static let blinkMagSafeLEDWhenLow = Key<Bool>("blinkMagSafeLEDWhenLow", default: true)
     static let fadeMagSafeLEDAtLimit = Key<Bool>("fadeMagSafeLEDAtLimit", default: true)
+
+    // Battery Usage Insights
+    static let batteryUsageInsights = Key<BatteryUsageInsights?>("batteryUsageInsights")
 
     // Battery Health History
     static let batteryHealthHistory = Key<[BatteryHealthSample]>("batteryHealthHistory", default: [])

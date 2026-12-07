@@ -51,6 +51,7 @@ class BatteryService {
         logger.info("BatteryService initialized")
         xpcManager.connect()
         startIOKitMonitoring()
+        startBackgroundTemperaturePolling()
     }
 
     func loadCapabilities() async {
@@ -128,22 +129,15 @@ class BatteryService {
         }
     }
 
-    /// macOS 27 no longer reports battery temperature through IOKit, so heat protection would only
-    /// see a fresh value while the menu is open. This keeps an SMC reading current in the background.
-    func setBackgroundTemperaturePolling(enabled: Bool) {
-        guard enabled != (temperaturePollTask != nil) else { return }
-        if enabled {
-            logger.info("Enabling background temperature polling")
-            temperaturePollTask = Task {
-                while !Task.isCancelled {
-                    await self.pollSMCOnce()
-                    try? await Task.sleep(for: .seconds(30))
-                }
+    /// macOS 27 no longer reports battery temperature through IOKit, so heat protection, the
+    /// heat-aware limit and usage insights would only see a fresh value while the menu is open.
+    /// This keeps an SMC reading current in the background, on battery too.
+    private func startBackgroundTemperaturePolling() {
+        temperaturePollTask = Task {
+            while !Task.isCancelled {
+                await self.pollSMCOnce()
+                try? await Task.sleep(for: .seconds(30))
             }
-        } else {
-            logger.info("Disabling background temperature polling")
-            temperaturePollTask?.cancel()
-            temperaturePollTask = nil
         }
     }
 
@@ -278,7 +272,55 @@ class BatteryService {
 
         updateControlState(from: updatedBattery, adapter: updatedAdapter)
         recordHealthSample(from: updatedBattery)
+        recordUsageInsights(from: updatedBattery, adapterConnected: updatedAdapter.adapterConnected)
     }
+
+    /// Accumulates how long the battery spends above 80% and hot, and how deep discharges go.
+    private func recordUsageInsights(from metrics: BatteryMetrics, adapterConnected: Bool) {
+        guard metrics.batteryPercentage > 0 else { return }
+        let now = Date()
+        let stored = Defaults[.batteryUsageInsights]
+        var insights = stored ?? BatteryUsageInsights(trackingSince: now, lastSampleDate: now)
+
+        let pluggedStateChanged = adapterConnected == (insights.dischargeStartPercentage != nil)
+        let elapsed = now.timeIntervalSince(insights.lastSampleDate)
+        // Updates arrive every second while the menu is open; writing that often buys nothing.
+        guard stored == nil || pluggedStateChanged || elapsed >= Self.insightsSampleInterval else {
+            return
+        }
+
+        // A long gap means the Mac slept; that time didn't stress the battery the same way.
+        let counted = min(elapsed, Self.insightsMaximumGap)
+        insights.lastSampleDate = now
+        insights.trackedSeconds += counted
+        if metrics.batteryPercentage > 80 {
+            insights.secondsAboveEightyPercent += counted
+        }
+        // 0 is the "not reported" placeholder used throughout BatteryMetrics.
+        if metrics.batteryTemperature != 0 {
+            insights.temperatureTrackedSeconds += counted
+            if metrics.batteryTemperature >= Self.hotTemperatureCelsius {
+                insights.secondsHot += counted
+            }
+        }
+
+        if adapterConnected, let start = insights.dischargeStartPercentage {
+            let depth = start - metrics.batteryPercentage
+            if depth > 0 {
+                insights.dischargeSessions += 1
+                insights.totalDischargeDepth += depth
+            }
+            insights.dischargeStartPercentage = nil
+        } else if !adapterConnected && insights.dischargeStartPercentage == nil {
+            insights.dischargeStartPercentage = metrics.batteryPercentage
+        }
+
+        Defaults[.batteryUsageInsights] = insights
+    }
+
+    static let hotTemperatureCelsius = 35.0
+    private static let insightsSampleInterval: TimeInterval = 30
+    private static let insightsMaximumGap: TimeInterval = 5 * 60
 
     /// Keeps one sample per day, overwriting today's with the latest reading.
     private func recordHealthSample(from metrics: BatteryMetrics) {

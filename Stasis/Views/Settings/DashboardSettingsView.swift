@@ -14,6 +14,7 @@ struct DashboardSettingsView: View {
     @Default(.showExternalPower) var showExternalPower
     @Default(.showPowerDistribution) var showPowerDistribution
     @Default(.batteryHealthHistory) var batteryHealthHistory
+    @Default(.batteryUsageInsights) var batteryUsageInsights
 
     var body: some View {
         Form {
@@ -50,6 +51,9 @@ struct DashboardSettingsView: View {
 
             Section {
                 BatteryHealthHistoryChart(samples: batteryHealthHistory)
+                if let insights = batteryUsageInsights {
+                    BatteryUsageInsightsView(insights: insights)
+                }
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Health History")
@@ -62,6 +66,39 @@ struct DashboardSettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .contentMargins(.top, 0)
+    }
+}
+
+struct BatteryUsageInsightsView: View {
+    let insights: BatteryUsageInsights
+
+    private func share(_ part: Double, of whole: Double) -> String {
+        guard whole > 0 else { return "—" }
+        return (part / whole).formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    var body: some View {
+        LabeledContent("Time above 80%") {
+            Text(share(insights.secondsAboveEightyPercent, of: insights.trackedSeconds))
+                .monospacedDigit()
+        }
+        LabeledContent("Time at \(Int(BatteryService.hotTemperatureCelsius))°C or hotter") {
+            Text(share(insights.secondsHot, of: insights.temperatureTrackedSeconds))
+                .monospacedDigit()
+        }
+        LabeledContent("Average discharge") {
+            if insights.dischargeSessions > 0 {
+                Text(
+                    "\(insights.totalDischargeDepth / insights.dischargeSessions)% over \(insights.dischargeSessions) sessions"
+                )
+                .monospacedDigit()
+            } else {
+                Text("No discharges yet")
+            }
+        }
+        Text("Tracking since \(insights.trackingSince.formatted(date: .abbreviated, time: .omitted)).")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
     }
 }
 
