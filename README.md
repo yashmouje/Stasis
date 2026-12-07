@@ -1,71 +1,91 @@
 # Stasis
 
-**A smarter battery icon for your MacBook.** Monitor power metrics, manage charge limits, and extend your battery's lifespan — all from the menu bar.
+**A menu bar battery manager for Apple Silicon MacBooks.** Set a charge limit, see where your power goes, and keep your battery healthy for longer.
 
-Stasis gives you real-time insight into your MacBook's power system and lets you control charging behavior directly, without relying on macOS's opaque "Optimized Battery Charging."
+> This is a fork of [srimanachanta/Stasis](https://github.com/srimanachanta/Stasis) by Sriman Achanta. It adds security fixes, makes the root helper optional, and adds battery longevity features. All credit for the original app goes to its author; bugs in the additions are this fork's.
 
-> **Apple Silicon only.** The heuristics and mechanics to interface with metrics and charging between both of these platforms varies a lot. Currently, the app only supports Apple Silicon MacBooks.
->
-> Requires **macOS 14.8+**.
+Requires an Apple Silicon MacBook and **macOS 14.8 or later**.
 
-![Stasis Menu Bar](https://github.com/srimanachanta/Stasis/wiki/images/FullApp.jpg)
+## Features
+
+### Charging
+- **Charge limit** held at your chosen level. On macOS 27 it uses the built-in macOS Charge Limit (80–100%), with no root access needed.
+- **Desk mode**: if your Mac stays plugged in for days, hold a lower charge (default 60%), where lithium batteries age slowest. Unplugging ends it.
+- **Heat-aware limit**: lower the limit while the battery is warm, since heat at a high charge wears a battery fastest.
+- **Heat protection**: stop charging when the battery passes a temperature limit.
+- **Calibration**: one click runs a full cycle (down to 15%, up to 100%, back to your limit) to keep the battery percentage and health readings accurate. Stasis reminds you monthly.
+- **Charge limit override** and **force discharge** from the menu.
+
+### Insight
+- **Power dashboard**: voltage, current, wattage, temperature, health and cycle count.
+- **Power flow diagram** of where power is going right now.
+- **Health history**: a daily chart of battery health, plus how much time you spend above 80% and at 35°C or hotter, and how deep your discharges go. Stored only on your Mac.
+- **Plug-in reminder** at 20%.
+
+### MagSafe LED
+- Green at the limit, amber while charging, a fast amber blink below 25%, and an amber-to-green fade when the limit is reached.
+
+### Menu bar icon
+- A capsule showing the charge level, with a bolt while charging and a green dot while holding at the limit. The fill can shade from red to green by level.
+
+## The helper, and what runs as root
+
+Stasis has two background parts:
+
+- A **reader** that runs as your user and reads battery sensors.
+- An optional **charging helper** that runs as root. Writing to the battery controller needs root on Apple Silicon. It only accepts commands from the Stasis app signed by the same developer team, and it exits and restores default charging when Stasis quits.
+
+On macOS 27 the charge limit works without the helper. Turn on **Settings → Charging → Advanced Controls** only if you want force discharge, desk mode or the heat-aware limit below 80%, heat protection, calibration, or MagSafe LED control. Turning charge management off removes the helper.
+
+Stasis's only network connection is a daily check of this repository's GitHub Releases for updates. It sends nothing about you or your Mac beyond the app version, only opens the release page, never downloads anything, and can be turned off in Settings → General. There's no analytics or telemetry, and all battery data stays on your Mac.
+
+## Permissions
+
+Stasis explains these on first launch. Nothing else is requested: no Accessibility, Full Disk Access, Screen Recording or location access.
+
+| Permission | Why | When |
+|---|---|---|
+| Notifications | Charging paused or resumed, the 20% plug-in reminder, calibration progress. Each can be turned off. | The welcome screen, or Settings → General |
+| Charging helper (System Settings → Login Items & Extensions) | Root access to the battery controller for the advanced controls above. | Only if you turn on Advanced Controls. Stasis opens the right page and picks up the approval automatically. |
+| Launch at login | Starting Stasis when you log in. | Only if you turn it on in Settings → General |
+
+If you're switching from the original Stasis, uninstall it first. Both apps would otherwise try to control charging at the same time.
 
 ## Installation
 
-### Homebrew (Recommended)
+### From Releases
 
-```bash
-brew install --cask srimanachanta/tap/stasis
-```
-*If you encounter a macOS quarantine warning, run:*
+Download the latest build from [Releases](https://github.com/yashmouje/Stasis/releases), unzip it, and move **Stasis** to `/Applications`.
+
+Release builds aren't notarized by Apple, so macOS quarantines them on download. Remove the quarantine flag before opening:
+
 ```bash
 xattr -dr com.apple.quarantine /Applications/Stasis.app
 ```
 
-### Direct Download
+Only do this for builds downloaded from this repository's Releases page.
 
-1. Download from [GitHub Releases](https://github.com/srimanachanta/Stasis/releases).
-2. Open the `.zip` and drag Stasis into `/Applications`.
-3. Remove the quarantine flag:
-   ```bash
-   xattr -cr /Applications/Stasis.app
-   ```
-4. Open Stasis from Applications.
-
-## Highlights
-
-- **Charge Limit** — Set a max charge level (50–100%) enforced at the hardware level, even through sleep.
-- **Sailing Mode** — Avoid micro-charging by letting the battery float within a configurable range.
-- **Automatic Discharge** — Drain to your target level while staying plugged in.
-- **Heat Protection** — Pause charging when battery temperature gets too high.
-- **Power Dashboard** — Live voltage, current, wattage, temperature, health, and cycle count in the menu bar.
-- **Power Flow Diagram** — Sankey visualization of real-time power distribution.
-- **MagSafe LED Control** — Green at limit, orange while charging.
-
-## Documentation
-
-For detailed feature explanations, settings walkthroughs, architecture info, and FAQ, see the **[Stasis Wiki](https://github.com/srimanachanta/Stasis/wiki)**.
-
-## Building from Source
+### Building from source
 
 ```bash
-git clone https://github.com/srimanachanta/Stasis.git
+git clone https://github.com/yashmouje/Stasis.git
 cd Stasis
 open stasis.xcodeproj
 ```
 
-Requires Xcode 26 or later. Dependencies resolve automatically via Swift Package Manager.
+Requires Xcode 26 or later. Dependencies resolve through Swift Package Manager. To sign with your own Apple ID, set your team under **Signing & Capabilities** for each target. The charging helper trusts whichever team signed it.
 
 ## Contributing
 
-PRs welcome. Please open an issue first for large changes.
+Issues and pull requests are welcome. Please open an issue before large changes. For bugs that also exist in the original app, consider reporting them [upstream](https://github.com/srimanachanta/Stasis) too.
 
 ## Acknowledgments
 
-- [SMCKit](https://github.com/srimanachanta/SMCKit) — SMC access library
-- [AsahiLinux](https://asahilinux.org/) — SMC key reverse engineering
-- [Battery-Toolkit](https://github.com/mhaeuser/Battery-Toolkit) — SMC key documentation
+- [Stasis](https://github.com/srimanachanta/Stasis) by Sriman Achanta, the app this fork is built on
+- [SMCKit](https://github.com/srimanachanta/SMCKit): SMC access library
+- [Asahi Linux](https://asahilinux.org/): SMC key reverse engineering
+- [Battery-Toolkit](https://github.com/mhaeuser/Battery-Toolkit): SMC key documentation
 
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE), the same as the original.
