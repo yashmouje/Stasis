@@ -31,6 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             await setupServices()
             setupMenu()
             showWelcomeIfNeeded()
+            UpdateChecker.shared.startDailyChecks()
         }
     }
 
@@ -100,6 +101,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         _ = self.viewModel.forceDischargeAvailable
                         _ = self.viewModel.chargeStatusNote
                         _ = self.viewModel.calibrationActive
+                        _ = self.viewModel.availableUpdate
                     } onChange: {
                         Task { @MainActor in
                             continuation.resume()

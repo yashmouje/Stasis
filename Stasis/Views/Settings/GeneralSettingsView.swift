@@ -10,11 +10,58 @@ struct GeneralSettingsView: View {
     @Default(.showChargingStatusChangedNotification) var showChargingStatusChangedNotification
     @Default(.lowBatteryReminderEnabled) var lowBatteryReminderEnabled
     @State private var notificationPermission: NotificationPermission?
+    @Default(.checkForUpdatesAutomatically) var checkForUpdatesAutomatically
+    @Default(.lastUpdateCheck) var lastUpdateCheck
+    @State private var updateChecker = UpdateChecker.shared
+
+    private var updateStatus: String {
+        if updateChecker.isChecking { return String(localized: "Checking\u{2026}") }
+        if let error = updateChecker.lastError {
+            return String(localized: "Last check failed: \(error)")
+        }
+        if let update = updateChecker.availableUpdate {
+            return String(localized: "Version \(update.version) is available.")
+        }
+        guard let lastUpdateCheck else { return String(localized: "Not checked yet.") }
+        return String(
+            localized: "Up to date. Last checked \(lastUpdateCheck.formatted(.relative(presentation: .named)))."
+        )
+    }
 
     var body: some View {
         Form {
             Section("Startup") {
                 Toggle("Launch at login", isOn: $launchAtLogin)
+            }
+
+            Section {
+                Toggle("Check for updates daily", isOn: $checkForUpdatesAutomatically)
+                LabeledContent {
+                    HStack {
+                        if let update = updateChecker.availableUpdate {
+                            Button("View v\(update.version)") {
+                                updateChecker.openReleasePage()
+                            }
+                        }
+                        Button("Check Now") {
+                            Task { await updateChecker.checkNow() }
+                        }
+                        .disabled(updateChecker.isChecking)
+                    }
+                } label: {
+                    Text(updateStatus)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Updates")
+                    Text(
+                        "Checks this fork's GitHub Releases. Stasis only opens the release page; it never downloads or installs anything itself."
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                }
             }
 
             Section {

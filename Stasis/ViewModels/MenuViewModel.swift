@@ -36,6 +36,7 @@ class MenuViewModel {
     var chargeStatusNote: String? { chargeManager.chargeStatusNote }
     var calibrationActive: Bool { chargeManager.calibrationPhase != nil }
     var calibrationAvailable: Bool { chargeManager.calibrationAvailable }
+    var availableUpdate: AvailableUpdate? { UpdateChecker.shared.availableUpdate }
     var chargeManagementIssue: String? { chargeManager.chargeManagementIssue }
     var manageChargingEnabled: Bool { Defaults[.manageCharging] }
     var adapterConnected: Bool = false
@@ -116,6 +117,10 @@ class MenuViewModel {
 
     func cancelCalibration() {
         chargeManager.cancelCalibration()
+    }
+
+    func openAvailableUpdate() {
+        UpdateChecker.shared.openReleasePage()
     }
 
     private func updateFormattedValues(from metrics: BatteryMetrics, adapter: AdapterMetrics) {

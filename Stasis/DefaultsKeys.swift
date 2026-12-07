@@ -42,6 +42,9 @@ extension Defaults.Keys {
     // General
     static let launchAtLogin = Key<Bool>("launchAtLogin", default: false)
     static let hasSeenWelcome = Key<Bool>("hasSeenWelcome", default: false)
+    static let checkForUpdatesAutomatically = Key<Bool>("checkForUpdatesAutomatically", default: true)
+    static let lastUpdateCheck = Key<Date?>("lastUpdateCheck")
+    static let lastNotifiedUpdateVersion = Key<String?>("lastNotifiedUpdateVersion")
 
     // Status Icon
     static let batteryPercentageDisplayLocation = Key<PercentageDisplayLocation>(

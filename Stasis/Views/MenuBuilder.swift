@@ -85,6 +85,16 @@ class MenuBuilder {
 
         menu.addItem(NSMenuItem.separator())
 
+        if let update = viewModel.availableUpdate {
+            let updateItem = NSMenuItem(
+                title: String(localized: "Update Available: v\(update.version)\u{2026}"),
+                action: #selector(handleOpenUpdate),
+                keyEquivalent: ""
+            )
+            updateItem.target = self
+            menu.addItem(updateItem)
+        }
+
         let settingsItem = NSMenuItem(
             title: String(localized:  "Settings"),
             action: #selector(handleSettings),
@@ -246,6 +256,10 @@ class MenuBuilder {
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         viewModel.startCalibration()
+    }
+
+    @objc private func handleOpenUpdate() {
+        viewModel.openAvailableUpdate()
     }
 
     @objc private func handleCancelCalibration() {
