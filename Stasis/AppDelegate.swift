@@ -27,6 +27,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         IOObjectRelease(batteryIOService)
 
+        LaunchAtLoginService.shared.restoreIfNeeded()
+
         Task {
             await setupServices()
             setupMenu()

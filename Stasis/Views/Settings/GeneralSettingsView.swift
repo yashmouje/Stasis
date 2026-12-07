@@ -1,8 +1,9 @@
 import Defaults
+import ServiceManagement
 import SwiftUI
 
 struct GeneralSettingsView: View {
-    @Default(.launchAtLogin) var launchAtLogin
+    @State private var launchAtLogin = LaunchAtLoginService.shared
     @Default(.batteryPercentageDisplayLocation) var batteryPercentageDisplayLocation
     @Default(.showBatteryStateInStatusIcon) var showBatteryStateInStatusIcon
     @Default(.colorBatteryFillByLevel) var colorBatteryFillByLevel
@@ -31,7 +32,29 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Section("Startup") {
-                Toggle("Launch at login", isOn: $launchAtLogin)
+                Toggle(
+                    "Launch at login",
+                    isOn: Binding(
+                        get: { launchAtLogin.isEnabled },
+                        set: { launchAtLogin.setEnabled($0) }
+                    )
+                )
+                if launchAtLogin.requiresApproval {
+                    LabeledContent {
+                        Button("Open Login Items") {
+                            SMAppService.openSystemSettingsLoginItems()
+                        }
+                    } label: {
+                        Text("Stasis is turned off in System Settings \u{2192} Login Items.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let error = launchAtLogin.lastError {
+                    Text("Couldn't change launch at login: \(error)")
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                }
             }
 
             Section {
@@ -127,16 +150,15 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .task {
+            launchAtLogin.refresh()
             notificationPermission = await NotificationPermission.current()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            launchAtLogin.refresh()
             Task { notificationPermission = await NotificationPermission.current() }
         }
         .scrollContentBackground(.hidden)
         .contentMargins(.top, 0)
-        .onChange(of: launchAtLogin) { _, newValue in
-            LaunchAtLoginService.shared.setLaunchAtLogin(newValue)
-        }
     }
 }
 
