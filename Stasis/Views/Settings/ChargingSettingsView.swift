@@ -44,6 +44,23 @@ struct ChargingSettingsView: View {
         capabilities.usesNativeChargeLimit
     }
 
+    private var helperInstalled: Bool {
+        helperManager.helperStatus == .installed
+    }
+
+    /// On the macOS Charge Limit path the helper is optional and only adds these controls.
+    private var offersAdvancedControls: Bool {
+        usesNativeChargeLimit && (hasAdapterControl || capabilities.magsafeLEDControl)
+    }
+
+    private var heatProtectionSupported: Bool {
+        hasChargingControl || (usesNativeChargeLimit && hasAdapterControl && helperInstalled)
+    }
+
+    private var magSafeLEDAvailable: Bool {
+        capabilities.magsafeLEDControl && (!usesNativeChargeLimit || helperInstalled)
+    }
+
     private var hasAnyControl: Bool {
         hasChargingControl || hasAdapterControl || usesNativeChargeLimit
     }
@@ -74,9 +91,11 @@ struct ChargingSettingsView: View {
                         }
                     )
                 )
-                .disabled(!hasAnyControl || helperManager.helperStatus == .requiresApproval)
+                .disabled(
+                    !hasAnyControl
+                        || (!usesNativeChargeLimit && helperManager.helperStatus == .requiresApproval))
 
-                if helperManager.helperStatus == .requiresApproval {
+                if !usesNativeChargeLimit && helperManager.helperStatus == .requiresApproval {
                     LabeledContent {
                         Button("Check Again") {
                             checkApprovalStatus()
@@ -88,7 +107,7 @@ struct ChargingSettingsView: View {
                     }
                 }
 
-                if manageCharging && helperManager.helperStatus == .notInstalled {
+                if manageCharging && !usesNativeChargeLimit && helperManager.helperStatus == .notInstalled {
                     LabeledContent {
                         Button("Reinstall") {
                             reinstallHelper()
@@ -128,6 +147,39 @@ struct ChargingSettingsView: View {
             } footer: {
                 if !hasAnyControl {
                     Text("Charge management is not supported on this device.")
+                }
+            }
+
+            if manageCharging && offersAdvancedControls {
+                Section {
+                    Toggle(
+                        "Enable advanced controls",
+                        isOn: Binding(
+                            get: { helperManager.helperStatus != .notInstalled },
+                            set: { toggleAdvancedControls($0) }
+                        )
+                    )
+
+                    if helperManager.helperStatus == .requiresApproval {
+                        LabeledContent {
+                            Button("Check Again") {
+                                helperManager.refreshStatus()
+                            }
+                        } label: {
+                            Text("Approve Stasis in System Settings \u{2192} Login Items to continue.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Advanced Controls")
+                        Text(
+                            "Installs a helper that runs as root, needed for force discharge, heat protection and MagSafe LED control. The charge limit works without it."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -219,11 +271,11 @@ struct ChargingSettingsView: View {
                 Section {
                     Toggle(
                         "Enable heat protection",
-                        isOn: hasChargingControl ? $enableHeatProtectionMode : .constant(false)
+                        isOn: heatProtectionSupported ? $enableHeatProtectionMode : .constant(false)
                     )
-                    .disabled(!hasChargingControl)
+                    .disabled(!heatProtectionSupported)
 
-                    if enableHeatProtectionMode && hasChargingControl {
+                    if enableHeatProtectionMode && heatProtectionSupported {
                         LabeledContent {
                             HStack(spacing: 8) {
                                 Slider(
@@ -244,25 +296,34 @@ struct ChargingSettingsView: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Heat Protection")
-                        Text("Pause charging when the battery temperature exceeds the threshold.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            usesNativeChargeLimit
+                                ? "Run from the battery instead of charging while the battery temperature exceeds the threshold."
+                                : "Pause charging when the battery temperature exceeds the threshold."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                     }
                 } footer: {
-                    if usesNativeChargeLimit {
-                        Text(unavailableOnThisVersion)
-                    } else if !hasChargingControl {
+                    if usesNativeChargeLimit && !hasAdapterControl {
+                        Text("Adapter control is not supported on this device.")
+                    } else if usesNativeChargeLimit && !helperInstalled {
+                        Text("Requires advanced controls.")
+                    } else if !usesNativeChargeLimit && !hasChargingControl {
                         Text("Charging control is not supported on this device.")
                     }
                 }
 
                 if hasMagSafe {
                     Section {
-                        Toggle("Manage MagSafe LED", isOn: $manageMagSafeLED)
-                            .disabled(!capabilities.magsafeLEDControl)
+                        Toggle(
+                            "Manage MagSafe LED",
+                            isOn: magSafeLEDAvailable ? $manageMagSafeLED : .constant(false)
+                        )
+                        .disabled(!magSafeLEDAvailable)
 
-                        if manageMagSafeLED {
-                            if enableHeatProtectionMode && hasChargingControl {
+                        if manageMagSafeLED && magSafeLEDAvailable {
+                            if enableHeatProtectionMode && heatProtectionSupported {
                                 Picker(
                                     "LED during heat protection",
                                     selection: $heatProtectionMagSafeLEDState
@@ -280,6 +341,8 @@ struct ChargingSettingsView: View {
                     } footer: {
                         if !capabilities.magsafeLEDControl {
                             Text("MagSafe LED control is not supported on this device.")
+                        } else if !magSafeLEDAvailable {
+                            Text("Requires advanced controls.")
                         }
                     }
                 }
@@ -312,6 +375,14 @@ struct ChargingSettingsView: View {
     }
 
     private func toggleManageCharging(_ enabled: Bool) {
+        if usesNativeChargeLimit {
+            manageCharging = enabled
+            // Turning charge management off should leave nothing running as root.
+            if !enabled && helperManager.helperStatus != .notInstalled {
+                toggleAdvancedControls(false)
+            }
+            return
+        }
         do {
             if enabled {
                 try helperManager.install()
@@ -321,6 +392,19 @@ struct ChargingSettingsView: View {
             } else {
                 try helperManager.uninstall()
                 manageCharging = false
+            }
+        } catch {
+            logger.error("Failed to \(enabled ? "install" : "uninstall") charging helper: \(error)")
+            installError = error.localizedDescription
+        }
+    }
+
+    private func toggleAdvancedControls(_ enabled: Bool) {
+        do {
+            if enabled {
+                try helperManager.install()
+            } else {
+                try helperManager.uninstall()
             }
         } catch {
             logger.error("Failed to \(enabled ? "install" : "uninstall") charging helper: \(error)")

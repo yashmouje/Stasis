@@ -55,7 +55,9 @@ class MenuBuilder {
         if viewModel.manageChargingEnabled && viewModel.adapterConnected {
             menu.addItem(NSMenuItem.separator())
             menu.addItem(createMenuItem(view: ChargeLimitOverrideToggleView(viewModel: viewModel)))
-            menu.addItem(createMenuItem(view: ForceDischargeToggleView(viewModel: viewModel)))
+            if viewModel.forceDischargeAvailable {
+                menu.addItem(createMenuItem(view: ForceDischargeToggleView(viewModel: viewModel)))
+            }
         }
 
         menu.addItem(NSMenuItem.separator())

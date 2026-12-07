@@ -97,6 +97,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     withObservationTracking {
                         _ = self.viewModel.adapterConnected
                         _ = self.viewModel.chargeManagementIssue
+                        _ = self.viewModel.forceDischargeAvailable
                     } onChange: {
                         Task { @MainActor in
                             continuation.resume()

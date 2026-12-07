@@ -39,6 +39,7 @@ class BatteryService {
     private var ioKitMonitorTask: Task<Void, Never>?
     private var smcPollTask: Task<Void, Never>?
     private var delayedPollTask: Task<Void, Never>?
+    private var temperaturePollTask: Task<Void, Never>?
 
     private let logger = Logger(
         subsystem: "com.srimanachanta.stasis",
@@ -123,6 +124,25 @@ class BatteryService {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             await self.pollSMCOnce()
+        }
+    }
+
+    /// macOS 27 no longer reports battery temperature through IOKit, so heat protection would only
+    /// see a fresh value while the menu is open. This keeps an SMC reading current in the background.
+    func setBackgroundTemperaturePolling(enabled: Bool) {
+        guard enabled != (temperaturePollTask != nil) else { return }
+        if enabled {
+            logger.info("Enabling background temperature polling")
+            temperaturePollTask = Task {
+                while !Task.isCancelled {
+                    await self.pollSMCOnce()
+                    try? await Task.sleep(for: .seconds(30))
+                }
+            }
+        } else {
+            logger.info("Disabling background temperature polling")
+            temperaturePollTask?.cancel()
+            temperaturePollTask = nil
         }
     }
 
@@ -341,6 +361,8 @@ class BatteryService {
         smcPollTask = nil
         delayedPollTask?.cancel()
         delayedPollTask = nil
+        temperaturePollTask?.cancel()
+        temperaturePollTask = nil
         xpcManager.disconnect()
     }
 }
