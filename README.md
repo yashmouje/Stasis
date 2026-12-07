@@ -6,6 +6,8 @@
 
 Requires an Apple Silicon MacBook and **macOS 14.8 or later**.
 
+<p align="center"><img src="docs/menu.png" width="288" alt="The Stasis menu: battery status, power readings, a power flow diagram, health, and charging controls"></p>
+
 ## Features
 
 ### Charging
